@@ -7,3 +7,22 @@ The two sample descriptors are an initial standalone Studio authoring entry poin
 Next: inspect managed SDK exposure of Studio creation/options, verify editor binary licensing and exact build compatibility, then implement provider and type-registration bridges in a separate optional host. If the necessary API is native-only, use a minimal native shim with explicit ownership rather than assuming a managed wrapper exists. Support editor file notifications and save/discard lifecycle only after the standalone projects load correctly.
 
 References: https://www.noesisengine.com/docs/Gui.Core.StudioIntegration.html and https://www.noesisengine.com/docs/Gui.Studio.Documentation_NoesisProject.html
+
+## Launching the sample projects
+
+From the repository root, using PowerShell 7:
+
+```powershell
+./eng/studio.ps1 -Sample OrbitalCommand -StudioPath 'C:\path\to\NoesisStudio.exe'
+./eng/studio.ps1 -Sample Starfighter
+```
+
+Set `NOESIS_STUDIO_EXE` to the installed executable to avoid specifying the path each time. The launcher also checks PATH. The launcher passes the existing descriptor as a positional argument; verify this invocation against your installed Studio build.
+
+## MVVM Toolkit
+
+Orbital Command uses CommunityToolkit.Mvvm through central package management. ObservableObject, generated partial properties, and generated relay commands replace the sample's handwritten infrastructure. Existing XAML binding paths remain unchanged. Simulation state is still owned by Simulation; the view model projects it into UI-facing properties.
+
+Run `./eng/build.ps1` to restore, compile and execute the binding verification suite. Package lockfiles must be refreshed and committed after a successful restore before using locked mode.
+
+Design-time schema export, sample data, hot reload and embedded Studio hosting are separate follow-up milestones. The standalone descriptors do not yet provide a populated design-time view model.
