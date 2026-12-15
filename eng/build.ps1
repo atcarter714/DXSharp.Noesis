@@ -10,6 +10,7 @@ try {
     Invoke-DotNet run --project tests/Verification -c $Configuration --no-build
     Invoke-DotNet run --project tests/Verification -c $Configuration --no-build -- --studio-check (Get-Location).Path
     Invoke-DotNet pack src/DXSharp.Noesis -c $Configuration --no-build -o artifacts/packages
+    Invoke-DotNet pack src/DXSharp.Noesis.Studio -c $Configuration --no-build -o artifacts/packages
     if ($Smoke) {
         Invoke-DotNet run --project samples/OrbitalCommand -c $Configuration --no-build -- --allocator-smoke --warp --debug
         Invoke-DotNet run --project samples/OrbitalCommand -c $Configuration --no-build -- --smoke

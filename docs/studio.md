@@ -25,4 +25,33 @@ Orbital Command uses CommunityToolkit.Mvvm through central package management. O
 
 Run `./eng/build.ps1` to restore, compile and execute the binding verification suite. Package lockfiles must be refreshed and committed after a successful restore before using locked mode.
 
-Design-time schema export, sample data, hot reload and embedded Studio hosting are separate follow-up milestones. The standalone descriptors do not yet provide a populated design-time view model.
+Both projects now include design-time structures and three selectable datasets each. Open the project, select the root element and choose a dataset in Studio's data context UI. Embedded hosting remains a separate milestone.
+
+## Edit the running game
+
+```powershell
+dotnet run --project samples/OrbitalCommand -c Release -- --root ./samples/OrbitalCommand/Ui
+dotnet run --project samples/Starfighter -c Release -- --root ./samples/Starfighter/Ui
+```
+
+The source root is opt-in; normal execution still reads copied assets. Noesis local providers supply the resource-change mechanism when the installed managed SDK and native Profile binary support it. Verify live editing on the target workstation; the GPU smoke tests do not simulate Studio saves.
+
+## Design-time contracts
+
+The optional `DXSharp.Noesis.Studio` library exports selected compiled CLR properties without constructing simulation objects. It is independent of the runtime renderer, Noesis native libraries and CommunityToolkit.Mvvm. The sample adapter currently takes its property allowlist from the committed structure XML; extend the allowlist explicitly when adding a new presentation property. Commands are excluded and enums are represented as strings. The sample datasets are authored preview values, not snapshots of live game state.
+
+```powershell
+./eng/studio-sync.ps1 -Check
+./eng/studio-sync.ps1
+```
+
+The first command detects missing or changed property types and invalid dataset member names. The second rewrites the selected structures deterministically; it does not rewrite datasets. Neither command validates Studio rendering or invokes the editor. Generated files should be reviewed before committing. For new engine integrations call `StudioSchema.Export` directly with a dictionary of types and property names.
+
+Studio themes are specified in each descriptor's GlobalResources dictionary. The runtime continues using its existing managed theme provider to preserve working resource resolution. Designer changes to that global dictionary are not yet consumed by the runtime.
+
+## Remaining integration validation
+
+- Confirm Studio's executable launch arguments, dataset selection, boolean and enum conversion, and nested object display on Windows.
+- Verify hot reload with the installed Noesis Profile distribution.
+- Inspect the managed Studio hosting API and native SDK sample before implementing an in-process host.
+- Add native custom controls and GPU-backed previews after the standalone workflow is verified.

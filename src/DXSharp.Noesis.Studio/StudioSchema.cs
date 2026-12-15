@@ -9,6 +9,8 @@ namespace DXSharp.Noesis.Studio;
 public static class StudioSchema {
     public static XElement Describe( Type type, IEnumerable<Type> contracts, IEnumerable<string>? properties = null ) {
         ArgumentNullException.ThrowIfNull( type );
+        if ( !type.IsClass || type.IsGenericType || type.IsNested || string.IsNullOrEmpty( type.Namespace ) )
+            throw new ArgumentException( "Studio contracts must be non-generic, top-level named classes.", nameof(type) );
         var known = contracts.ToHashSet( );
         var filter = properties?.ToHashSet( StringComparer.Ordinal );
         var result = new XElement( "Class", new XAttribute( "Name", type.Name ) );
