@@ -1,27 +1,10 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using System.Numerics;
-using System.Runtime.CompilerServices;
-using System.Windows.Input;
 using N = Noesis;
 
 namespace Starfighter;
-
-public abstract class ObservableObject : INotifyPropertyChanged {
-    public event PropertyChangedEventHandler? PropertyChanged;
-    protected void Notify( [CallerMemberName] string? name = null ) => PropertyChanged?.Invoke( this, new( name ) );
-    protected bool Set<T>( ref T field, T value, [CallerMemberName] string? name = null ) {
-        if ( EqualityComparer<T>.Default.Equals( field, value ) ) return false;
-        field = value; Notify( name ); return true;
-    }
-}
-
-public sealed class ActionCommand( Action action, Func<bool>? canExecute = null ) : ICommand {
-    public event EventHandler? CanExecuteChanged;
-    public bool CanExecute( object? parameter ) => canExecute?.Invoke( ) ?? true;
-    public void Execute( object? parameter ) { if ( CanExecute( parameter ) ) action( ); }
-    public void Refresh( ) => CanExecuteChanged?.Invoke( this, EventArgs.Empty );
-}
 
 public enum SoundCue { Cannon, Impact, Explosion, BoostOn, BoostOff, HullHit, Lock, Overheat }
 
@@ -30,14 +13,15 @@ public sealed class FeedItem {
     public required string Message { get; init; }
 }
 
-public sealed class RadarContact : ObservableObject {
-    private float _left, _top;
-    private float _size = 4;
-    private string _color = "#F4B36F";
-    public float Left { get => _left; set => Set( ref _left, value ); }
-    public float Top { get => _top; set => Set( ref _top, value ); }
-    public float Size { get => _size; set => Set( ref _size, value ); }
-    public string Color { get => _color; set => Set( ref _color, value ); }
+public sealed partial class RadarContact : ObservableObject {
+    [ObservableProperty]
+    public partial float Left { get; set; }
+    [ObservableProperty]
+    public partial float Top { get; set; }
+    [ObservableProperty]
+    public partial float Size { get; set; } = 4;
+    [ObservableProperty]
+    public partial string Color { get; set; } = "#F4B36F";
 }
 
 public sealed class Asteroid {
@@ -76,7 +60,7 @@ public sealed class Blast {
 /// clamps or screen-space fake movement are used.
 /// All simulation and view-model mutations occur on the WinForms/Noesis thread.
 /// </summary>
-public sealed class StarfighterGame : ObservableObject {
+public sealed partial class StarfighterGame : ObservableObject {
     private readonly Random _random = new( 0x51A7F1 );
     private readonly List<Asteroid> _asteroids = [];
     private readonly List<PulseBolt> _bolts = [];
@@ -144,75 +128,73 @@ public sealed class StarfighterGame : ObservableObject {
     public int DrawCount { get; set; }
     public float Speed => _velocity.Length( );
     public bool Boosting => _boosting;
-    public bool ChaseView { get => _chaseView; private set { if ( Set( ref _chaseView, value ) ) { ViewModeText = value ? "EXTERNAL / CHASE" : "COCKPIT / PILOT"; } } }
+    public bool ChaseView { get => _chaseView; private set { if ( SetProperty( ref _chaseView, value ) ) { ViewModeText = value ? "EXTERNAL / CHASE" : "COCKPIT / PILOT"; } } }
 
     public event Action<SoundCue>? SoundRequested;
     public event Action? ToggleFullscreen;
 
-    public string Adapter { get => _adapter; set => Set( ref _adapter, value ); }
-    public string Performance { get => _performance; private set => Set( ref _performance, value ); }
-    public string Status { get => _status; private set => Set( ref _status, value ); }
-    public string ComboText { get => _comboText; private set => Set( ref _comboText, value ); }
-    public string TargetText { get => _targetText; private set => Set( ref _targetText, value ); }
-    public string TargetName { get => _targetName; private set => Set( ref _targetName, value ); }
-    public string TargetRange { get => _targetRange; private set => Set( ref _targetRange, value ); }
-    public string FlightMode { get => _flightMode; private set => Set( ref _flightMode, value ); }
-    public string HeadingText { get => _headingText; private set => Set( ref _headingText, value ); }
-    public float HorizonRoll { get => _horizonRoll; private set => Set( ref _horizonRoll, value ); }
-    public float PitchLadderOffset { get => _pitchLadderOffset; private set => Set( ref _pitchLadderOffset, value ); }
-    public string ViewModeText { get => _viewModeText; private set => Set( ref _viewModeText, value ); }
-    public string VectorText { get => _vectorText; private set => Set( ref _vectorText, value ); }
-    public float TargetLeft { get => _targetLeft; private set => Set( ref _targetLeft, value ); }
-    public float TargetTop { get => _targetTop; private set => Set( ref _targetTop, value ); }
-    public N.Visibility TargetVisibility { get => _targetVisibility; private set => Set( ref _targetVisibility, value ); }
-    public string HullText { get => _hullText; private set => Set( ref _hullText, value ); }
-    public string ShieldText { get => _shieldText; private set => Set( ref _shieldText, value ); }
-    public string HeatText { get => _heatText; private set => Set( ref _heatText, value ); }
-    public string BoostText { get => _boostText; private set => Set( ref _boostText, value ); }
-    public string ScoreText { get => _scoreText; private set => Set( ref _scoreText, value ); }
-    public string WaveText { get => _waveText; private set => Set( ref _waveText, value ); }
-    public string KillsText { get => _killsText; private set => Set( ref _killsText, value ); }
-    public string SpeedText { get => _speedText; private set => Set( ref _speedText, value ); }
-    public string TimeText { get => _timeText; private set => Set( ref _timeText, value ); }
-    public string AttitudeText { get => _attitudeText; private set => Set( ref _attitudeText, value ); }
-    public string PositionText { get => _positionText; private set => Set( ref _positionText, value ); }
-    public string ContactCountText { get => _contactCountText; private set => Set( ref _contactCountText, value ); }
-    public string WeaponStateText { get => _weaponStateText; private set => Set( ref _weaponStateText, value ); }
-    public float HullBarWidth { get => _hullBarWidth; private set => Set( ref _hullBarWidth, value ); }
-    public float ShieldBarWidth { get => _shieldBarWidth; private set => Set( ref _shieldBarWidth, value ); }
-    public float HeatBarWidth { get => _heatBarWidth; private set => Set( ref _heatBarWidth, value ); }
-    public float BoostBarWidth { get => _boostBarWidth; private set => Set( ref _boostBarWidth, value ); }
+    public string Adapter { get => _adapter; set => SetProperty( ref _adapter, value ); }
+    public string Performance { get => _performance; private set => SetProperty( ref _performance, value ); }
+    public string Status { get => _status; private set => SetProperty( ref _status, value ); }
+    public string ComboText { get => _comboText; private set => SetProperty( ref _comboText, value ); }
+    public string TargetText { get => _targetText; private set => SetProperty( ref _targetText, value ); }
+    public string TargetName { get => _targetName; private set => SetProperty( ref _targetName, value ); }
+    public string TargetRange { get => _targetRange; private set => SetProperty( ref _targetRange, value ); }
+    public string FlightMode { get => _flightMode; private set => SetProperty( ref _flightMode, value ); }
+    public string HeadingText { get => _headingText; private set => SetProperty( ref _headingText, value ); }
+    public float HorizonRoll { get => _horizonRoll; private set => SetProperty( ref _horizonRoll, value ); }
+    public float PitchLadderOffset { get => _pitchLadderOffset; private set => SetProperty( ref _pitchLadderOffset, value ); }
+    public string ViewModeText { get => _viewModeText; private set => SetProperty( ref _viewModeText, value ); }
+    public string VectorText { get => _vectorText; private set => SetProperty( ref _vectorText, value ); }
+    public float TargetLeft { get => _targetLeft; private set => SetProperty( ref _targetLeft, value ); }
+    public float TargetTop { get => _targetTop; private set => SetProperty( ref _targetTop, value ); }
+    public N.Visibility TargetVisibility { get => _targetVisibility; private set => SetProperty( ref _targetVisibility, value ); }
+    public string HullText { get => _hullText; private set => SetProperty( ref _hullText, value ); }
+    public string ShieldText { get => _shieldText; private set => SetProperty( ref _shieldText, value ); }
+    public string HeatText { get => _heatText; private set => SetProperty( ref _heatText, value ); }
+    public string BoostText { get => _boostText; private set => SetProperty( ref _boostText, value ); }
+    public string ScoreText { get => _scoreText; private set => SetProperty( ref _scoreText, value ); }
+    public string WaveText { get => _waveText; private set => SetProperty( ref _waveText, value ); }
+    public string KillsText { get => _killsText; private set => SetProperty( ref _killsText, value ); }
+    public string SpeedText { get => _speedText; private set => SetProperty( ref _speedText, value ); }
+    public string TimeText { get => _timeText; private set => SetProperty( ref _timeText, value ); }
+    public string AttitudeText { get => _attitudeText; private set => SetProperty( ref _attitudeText, value ); }
+    public string PositionText { get => _positionText; private set => SetProperty( ref _positionText, value ); }
+    public string ContactCountText { get => _contactCountText; private set => SetProperty( ref _contactCountText, value ); }
+    public string WeaponStateText { get => _weaponStateText; private set => SetProperty( ref _weaponStateText, value ); }
+    public float HullBarWidth { get => _hullBarWidth; private set => SetProperty( ref _hullBarWidth, value ); }
+    public float ShieldBarWidth { get => _shieldBarWidth; private set => SetProperty( ref _shieldBarWidth, value ); }
+    public float HeatBarWidth { get => _heatBarWidth; private set => SetProperty( ref _heatBarWidth, value ); }
+    public float BoostBarWidth { get => _boostBarWidth; private set => SetProperty( ref _boostBarWidth, value ); }
     public bool SoundEnabled {
         get => _soundEnabled;
-        private set { if ( Set( ref _soundEnabled, value ) ) Notify( nameof(SoundText) ); }
+        private set { if ( SetProperty( ref _soundEnabled, value ) ) OnPropertyChanged( nameof(SoundText) ); }
     }
     public string SoundText => SoundEnabled ? "AUDIO / ONLINE" : "AUDIO / MUTED";
-    public bool Paused { get => _paused; private set { if ( Set( ref _paused, value ) ) PauseVisibility = value ? N.Visibility.Visible : N.Visibility.Collapsed; } }
-    public bool GameOver { get => _gameOver; private set { if ( Set( ref _gameOver, value ) ) GameOverVisibility = value ? N.Visibility.Visible : N.Visibility.Collapsed; } }
-    public N.Visibility GameOverVisibility { get => _gameOverVisibility; private set => Set( ref _gameOverVisibility, value ); }
-    public N.Visibility PauseVisibility { get => _pauseVisibility; private set => Set( ref _pauseVisibility, value ); }
-    public N.Visibility DamageVisibility { get => _damageVisibility; private set => Set( ref _damageVisibility, value ); }
+    public bool Paused { get => _paused; private set { if ( SetProperty( ref _paused, value ) ) PauseVisibility = value ? N.Visibility.Visible : N.Visibility.Collapsed; } }
+    public bool GameOver { get => _gameOver; private set { if ( SetProperty( ref _gameOver, value ) ) GameOverVisibility = value ? N.Visibility.Visible : N.Visibility.Collapsed; } }
+    public N.Visibility GameOverVisibility { get => _gameOverVisibility; private set => SetProperty( ref _gameOverVisibility, value ); }
+    public N.Visibility PauseVisibility { get => _pauseVisibility; private set => SetProperty( ref _pauseVisibility, value ); }
+    public N.Visibility DamageVisibility { get => _damageVisibility; private set => SetProperty( ref _damageVisibility, value ); }
 
-    public ICommand FireCommand { get; }
-    public ICommand BoostCommand { get; }
-    public ActionCommand PauseCommand { get; }
-    public ICommand RestartCommand { get; }
-    public ICommand FullscreenCommand { get; }
-    public ICommand TargetCycleCommand { get; }
-    public ICommand SoundCommand { get; }
-    public ICommand ViewCommand { get; }
-    public ICommand CenterLookCommand { get; }
+
+    [RelayCommand]
+    void Fire( ) => FireOnce( );
+    [RelayCommand]
+    void Boost( ) => ToggleBoost( );
+    bool CanPause( ) => !GameOver;
+    [RelayCommand( CanExecute = nameof(CanPause) )]
+    void Pause( ) => TogglePause( );
+    [RelayCommand]
+    void Fullscreen( ) => ToggleFullscreen?.Invoke( );
+    [RelayCommand]
+    void TargetCycle( ) => CycleTarget( );
+    [RelayCommand]
+    void Sound( ) => SoundEnabled = !SoundEnabled;
+    [RelayCommand]
+    void View( ) => ChaseView = !ChaseView;
 
     public StarfighterGame( ) {
-        FireCommand = new ActionCommand( FireOnce );
-        BoostCommand = new ActionCommand( ToggleBoost );
-        PauseCommand = new ActionCommand( () => Paused = !Paused, () => !GameOver );
-        RestartCommand = new ActionCommand( Restart );
-        FullscreenCommand = new ActionCommand( () => ToggleFullscreen?.Invoke( ) );
-        TargetCycleCommand = new ActionCommand( CycleTarget );
-        SoundCommand = new ActionCommand( () => SoundEnabled = !SoundEnabled );
-        ViewCommand = new ActionCommand( () => ChaseView = !ChaseView );
-        CenterLookCommand = new ActionCommand( CenterLook );
         for ( int i = 0; i < 16; i++ ) RadarContacts.Add( new RadarContact { Size = i < 4 ? 5 : 3 } );
         SeedAsteroidBelt( 138 );
         AddFeed( "VANGUARD / FLIGHT COMPUTER ONLINE" );
@@ -254,6 +236,7 @@ public sealed class StarfighterGame : ObservableObject {
     }
     public void ClearAim( ) => _aimDirection = null;
 
+    [RelayCommand]
     public void CenterLook( ) { _lookYaw = 0; _lookPitch = 0; }
     public void AdjustZoom( int wheelDelta ) => _fov = Math.Clamp( _fov * MathF.Exp( -wheelDelta * 0.00055f ), 0.34f, 0.78f );
     public void TogglePause( ) { if ( !GameOver ) Paused = !Paused; }
@@ -542,7 +525,7 @@ public sealed class StarfighterGame : ObservableObject {
         HullBarWidth = 174 * _hull / 100; ShieldBarWidth = 174 * _shield / 100;
         HeatBarWidth = 174 * _heat / 100; BoostBarWidth = 174 * _boostEnergy / 100;
         ContactCountText = $"{_asteroids.Count:000} CONTACTS";
-        PauseCommand.Refresh( );
+        PauseCommand.NotifyCanExecuteChanged( );
     }
 
     private void ToggleBoost( ) {
@@ -577,6 +560,7 @@ public sealed class StarfighterGame : ObservableObject {
         while ( Feed.Count > 5 ) Feed.RemoveAt( Feed.Count - 1 );
     }
 
+    [RelayCommand]
     public void Restart( ) {
         _asteroids.Clear( ); _bolts.Clear( ); _blasts.Clear( ); _position = new( 0, 0.5f, -54 ); _velocity = new( 0, 0, 8 );
         _orientation = Quaternion.Identity; _angularVelocity = Vector3.Zero; _rollReadout = 0; _fov = 0.52f;
@@ -588,6 +572,6 @@ public sealed class StarfighterGame : ObservableObject {
         PauseVisibility = GameOverVisibility = DamageVisibility = N.Visibility.Collapsed;
         TargetVisibility = N.Visibility.Collapsed;
         _lockedTarget = null; SeedAsteroidBelt( 138 ); Status = "SYSTEMS NOMINAL"; ComboText = "CHAIN —";
-        AddFeed( "FLIGHT REINITIALIZED // K-09 PATROL" ); PauseCommand.Refresh( ); RefreshReadouts( 0.1 );
+        AddFeed( "FLIGHT REINITIALIZED // K-09 PATROL" ); PauseCommand.NotifyCanExecuteChanged( ); RefreshReadouts( 0.1 );
     }
 }

@@ -38,7 +38,7 @@ internal static class Program {
             }
             N.GUI.Init( );
             try {
-                string uiDirectory = Path.Combine( AppContext.BaseDirectory, "Ui" );
+                string uiDirectory = ResolveUiDirectory( args );
                 NoesisApp.Application.SetThemeProviders( new NoesisApp.LocalXamlProvider( uiDirectory ) );
                 N.GUI.SetFontProvider( new ThemeFontProvider( ) );
                 N.GUI.LoadApplicationResources( "Theme/NoesisTheme.DarkBlue.xaml" );
@@ -62,6 +62,16 @@ internal static class Program {
             Console.Error.WriteLine( error );
             return 1;
         }
+    }
+
+    static string ResolveUiDirectory( string[] args ) {
+        int index = Array.IndexOf( args, "--root" );
+        if ( index < 0 ) return Path.Combine( AppContext.BaseDirectory, "Ui" );
+        if ( index + 1 >= args.Length ) throw new ArgumentException( "--root requires a directory." );
+        string root = Path.GetFullPath( args[index + 1] );
+        if ( !File.Exists( Path.Combine( root, "Dashboard.xaml" ) ) )
+            throw new DirectoryNotFoundException( $"Invalid UI root: {root}" );
+        return root;
     }
 
     private static void Run( GraphicsDevice device, bool smoke ) {

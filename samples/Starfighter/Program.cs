@@ -35,7 +35,7 @@ internal static class Program {
             N.GUI.Init( );
             using var audio = smoke ? null : new ProceduralAudio( );
             try {
-                string uiDirectory = Path.Combine( AppContext.BaseDirectory, "Ui" );
+                string uiDirectory = ResolveUiDirectory( args );
                 NoesisApp.Application.SetThemeProviders( new NoesisApp.LocalXamlProvider( uiDirectory ) );
                 N.GUI.SetFontProvider( new ThemeFontProvider( ) );
                 N.GUI.LoadApplicationResources( "Theme/NoesisTheme.DarkBlue.xaml" );
@@ -51,6 +51,16 @@ internal static class Program {
             if ( smoke ) Console.WriteLine( "PASS: Starfighter solar system, 6-DOF simulation, cockpit mesh, Noesis HUD, D3D12 frame retirement and shutdown." );
             return 0;
         } catch ( Exception error ) { Console.Error.WriteLine( error ); return 1; }
+    }
+
+    static string ResolveUiDirectory( string[] args ) {
+        int index = Array.IndexOf( args, "--root" );
+        if ( index < 0 ) return Path.Combine( AppContext.BaseDirectory, "Ui" );
+        if ( index + 1 >= args.Length ) throw new ArgumentException( "--root requires a directory." );
+        string root = Path.GetFullPath( args[index + 1] );
+        if ( !File.Exists( Path.Combine( root, "Cockpit.xaml" ) ) )
+            throw new DirectoryNotFoundException( $"Invalid UI root: {root}" );
+        return root;
     }
 
     private static void Run( GraphicsDevice device, bool smoke, ProceduralAudio? audio ) {
