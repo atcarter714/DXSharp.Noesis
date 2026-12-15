@@ -1,0 +1,40 @@
+<Class Name="StarfighterGame">
+  <Property Name="Adapter" Type="String"/>
+  <Property Name="AttitudeText" Type="String"/>
+  <Property Name="BoostText" Type="String"/>
+  <Property Name="ComboText" Type="String"/>
+  <Property Name="ContactCountText" Type="String"/>
+  <Property Name="FlightMode" Type="String"/>
+  <Property Name="HeadingText" Type="String"/>
+  <Property Name="HeatText" Type="String"/>
+  <Property Name="HullText" Type="String"/>
+  <Property Name="KillsText" Type="String"/>
+  <Property Name="Performance" Type="String"/>
+  <Property Name="PositionText" Type="String"/>
+  <Property Name="ScoreText" Type="String"/>
+  <Property Name="ShieldText" Type="String"/>
+  <Property Name="SpeedText" Type="String"/>
+  <Property Name="Status" Type="String"/>
+  <Property Name="TargetName" Type="String"/>
+  <Property Name="TargetRange" Type="String"/>
+  <Property Name="TargetText" Type="String"/>
+  <Property Name="TimeText" Type="String"/>
+  <Property Name="VectorText" Type="String"/>
+  <Property Name="ViewModeText" Type="String"/>
+  <Property Name="WaveText" Type="String"/>
+  <Property Name="WeaponStateText" Type="String"/>
+  <Property Name="BoostBarWidth" Type="Number"/>
+  <Property Name="HeatBarWidth" Type="Number"/>
+  <Property Name="HorizonRoll" Type="Number"/>
+  <Property Name="HullBarWidth" Type="Number"/>
+  <Property Name="PitchLadderOffset" Type="Number"/>
+  <Property Name="ShieldBarWidth" Type="Number"/>
+  <Property Name="TargetLeft" Type="Number"/>
+  <Property Name="TargetTop" Type="Number"/>
+  <Property Name="DamageVisibility" Type="String"/>
+  <Property Name="GameOverVisibility" Type="String"/>
+  <Property Name="PauseVisibility" Type="String"/>
+  <Property Name="TargetVisibility" Type="String"/>
+  <Property Name="Feed" Type="Collection" SubType="Starfighter.FeedItem"/>
+  <Property Name="RadarContacts" Type="Collection" SubType="Starfighter.RadarContact"/>
+</Class>

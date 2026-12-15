@@ -1,0 +1,28 @@
+<Class Name="CommandDeck">
+  <Property Name="Adapter" Type="String"/>
+  <Property Name="CallSign" Type="String"/>
+  <Property Name="Clock" Type="String"/>
+  <Property Name="Credits" Type="String"/>
+  <Property Name="FleetCount" Type="String"/>
+  <Property Name="InterfaceScaleText" Type="String"/>
+  <Property Name="PauseText" Type="String"/>
+  <Property Name="Performance" Type="String"/>
+  <Property Name="Research" Type="String"/>
+  <Property Name="SolarMapButton" Type="String"/>
+  <Property Name="SolarScaleButton" Type="String"/>
+  <Property Name="SolarScaleText" Type="String"/>
+  <Property Name="SolarStatus" Type="String"/>
+  <Property Name="SpeedText" Type="String"/>
+  <Property Name="Atmosphere" Type="Number"/>
+  <Property Name="Exposure" Type="Number"/>
+  <Property Name="Speed" Type="Number"/>
+  <Property Name="AutoCamera" Type="Boolean"/>
+  <Property Name="ShowLabels" Type="Boolean"/>
+  <Property Name="ShowOrbits" Type="Boolean"/>
+  <Property Name="BriefingVisibility" Type="String"/>
+  <Property Name="SolarMapVisibility" Type="String"/>
+  <Property Name="Ships" Type="Collection" SubType="OrbitalCommand.ShipViewModel"/>
+  <Property Name="Events" Type="Collection" SubType="OrbitalCommand.LogEntry"/>
+  <Property Name="PlanetMarkers" Type="Collection" SubType="OrbitalCommand.PlanetMarker"/>
+  <Property Name="SelectedShip" Type="Object" SubType="OrbitalCommand.ShipViewModel"/>
+</Class>

@@ -1,0 +1,16 @@
+<vdctx:StarfighterGame xmlns:vdctx="clr-namespace:Starfighter" Adapter="NVIDIA GeForce RTX 3080 Ti" AttitudeText="P 02.0° / R 12.0°" BoostText="87%" ComboText="CHAIN ×3" ContactCountText="138 OBJECTS" FlightMode="INERTIAL CRUISE" HeadingText="HDG 042°" HeatText="OVERHEAT" HullText="24%" KillsText="03" Performance="144 FPS · 6.9 ms" PositionText="X +00.0 Y +00.0 Z -54.0" ScoreText="002400" ShieldText="0%" SpeedText="08.0 KM/S" Status="CRITICAL DAMAGE" TargetName="DEBRIS 014" TargetRange="2.4 KM" TargetText="TARGET LOCKED" TimeText="04:12" VectorText="DRIFT 00.0 / 00.0" ViewModeText="COCKPIT / PILOT" WaveText="02" WeaponStateText="DUAL PULSE / READY" BoostBarWidth="151" HeatBarWidth="174" HorizonRoll="12" HullBarWidth="42" PitchLadderOffset="8" ShieldBarWidth="0" TargetLeft="276" TargetTop="196" DamageVisibility="Visible" GameOverVisibility="Collapsed" PauseVisibility="Collapsed" TargetVisibility="Visible">
+  <vdctx:StarfighterGame.Feed>
+    <vdctx:FeedItem Stamp="04:12" Message="Target acquired"/>
+    <vdctx:FeedItem Stamp="03:58" Message="VANGUARD / FLIGHT COMPUTER ONLINE"/>
+  </vdctx:StarfighterGame.Feed>
+  <vdctx:StarfighterGame.RadarContacts>
+    <vdctx:RadarContact Left="24" Top="30" Size="5" Color="#F4B36F"/>
+    <vdctx:RadarContact Left="36" Top="57" Size="5" Color="#F4B36F"/>
+    <vdctx:RadarContact Left="48" Top="84" Size="5" Color="#F4B36F"/>
+    <vdctx:RadarContact Left="60" Top="31" Size="3" Color="#F4B36F"/>
+    <vdctx:RadarContact Left="72" Top="58" Size="3" Color="#F4B36F"/>
+    <vdctx:RadarContact Left="84" Top="85" Size="3" Color="#F4B36F"/>
+    <vdctx:RadarContact Left="96" Top="32" Size="3" Color="#F4B36F"/>
+    <vdctx:RadarContact Left="108" Top="59" Size="3" Color="#F4B36F"/>
+  </vdctx:StarfighterGame.RadarContacts>
+</vdctx:StarfighterGame>
