@@ -1,28 +1,11 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using N = Noesis;
 
 namespace OrbitalCommand;
 
-public abstract class Observable : INotifyPropertyChanged {
-    public event PropertyChangedEventHandler? PropertyChanged;
-    protected void Notify( [CallerMemberName] string? name = null ) => PropertyChanged?.Invoke( this, new( name ) );
-    protected bool Set<T>( ref T field, T value, [CallerMemberName] string? name = null ) {
-        if ( EqualityComparer<T>.Default.Equals( field, value ) ) return false;
-        field = value; Notify( name ); return true;
-    }
-}
-
-public sealed class ActionCommand( Action action, Func<bool>? enabled = null ) : ICommand {
-    public event EventHandler? CanExecuteChanged;
-    public bool CanExecute( object? parameter ) => enabled?.Invoke( ) ?? true;
-    public void Execute( object? parameter ) { if ( CanExecute( parameter ) ) action( ); }
-    public void Refresh( ) => CanExecuteChanged?.Invoke( this, EventArgs.Empty );
-}
-
-public sealed class ShipViewModel : Observable {
+public sealed partial class ShipViewModel : ObservableObject {
     public Vessel Vessel { get; }
     public string Name => Vessel.Name;
     public string Role => Vessel.Role.ToUpperInvariant( );
@@ -35,9 +18,11 @@ public sealed class ShipViewModel : Observable {
     public float ScreenY { get; private set; }
     public N.Visibility MarkerVisibility { get; private set; } = N.Visibility.Collapsed;
     public string MarkerText => $"◇  {Name[4..]}";
-    public ICommand SelectCommand { get; }
-    public ShipViewModel( Vessel vessel, Action<ShipViewModel> select ) { Vessel = vessel; SelectCommand = new ActionCommand( () => select( this ) ); }
-    public void Refresh( ) { Notify( nameof(Status) ); Notify( nameof(Distance) ); Notify( nameof(Progress) ); }
+    readonly Action<ShipViewModel> _select;
+    [RelayCommand]
+    void Select( ) => _select( this );
+    public ShipViewModel( Vessel vessel, Action<ShipViewModel> select ) { Vessel = vessel; _select = select; }
+    public void Refresh( ) { OnPropertyChanged( nameof(Status) ); OnPropertyChanged( nameof(Distance) ); OnPropertyChanged( nameof(Progress) ); }
     public ScreenViewport LabelBounds { get; private set; }
     public float AnchorX { get; private set; }
     public float AnchorY { get; private set; }
@@ -47,12 +32,12 @@ public sealed class ShipViewModel : Observable {
         float x = MathF.Round( bounds.X ) / scale, y = MathF.Round( bounds.Y ) / scale;
         float ax = MathF.Round( anchor.X ) / scale, ay = MathF.Round( anchor.Y ) / scale;
         LabelBounds = bounds;
-        if ( ScreenX != x ) { ScreenX = x; Notify( nameof(ScreenX) ); Notify( nameof(LeaderX) ); }
-        if ( ScreenY != y ) { ScreenY = y; Notify( nameof(ScreenY) ); Notify( nameof(LeaderY) ); }
-        if ( AnchorX != ax ) { AnchorX = ax; Notify( nameof(AnchorX) ); Notify( nameof(LeaderX) ); }
-        if ( AnchorY != ay ) { AnchorY = ay; Notify( nameof(AnchorY) ); Notify( nameof(LeaderY) ); }
+        if ( ScreenX != x ) { ScreenX = x; OnPropertyChanged( nameof(ScreenX) ); OnPropertyChanged( nameof(LeaderX) ); }
+        if ( ScreenY != y ) { ScreenY = y; OnPropertyChanged( nameof(ScreenY) ); OnPropertyChanged( nameof(LeaderY) ); }
+        if ( AnchorX != ax ) { AnchorX = ax; OnPropertyChanged( nameof(AnchorX) ); OnPropertyChanged( nameof(LeaderX) ); }
+        if ( AnchorY != ay ) { AnchorY = ay; OnPropertyChanged( nameof(AnchorY) ); OnPropertyChanged( nameof(LeaderY) ); }
         var visibility = visible ? N.Visibility.Visible : N.Visibility.Collapsed;
-        if ( MarkerVisibility != visibility ) { MarkerVisibility = visibility; Notify( nameof(MarkerVisibility) ); }
+        if ( MarkerVisibility != visibility ) { MarkerVisibility = visibility; OnPropertyChanged( nameof(MarkerVisibility) ); }
     }
 
 }
@@ -62,19 +47,17 @@ public sealed class LogEntry {
     public required string Message { get; init; }
 }
 
-public sealed class CommandDeck : Observable {
+public sealed partial class CommandDeck : ObservableObject {
     public Simulation Simulation { get; } = new( );
     public ObservableCollection<PlanetMarker> PlanetMarkers { get; } = [];
     private IReadOnlyList<PlanetState> _planetStates = [];
     private bool _solarMap, _innerSolarMap = true;
     private string _solarStatus = "No Horizons cache. Run eng/assets/fetch-horizons.py and rebuild.";
-    public string SolarStatus { get => _solarStatus; private set => Set( ref _solarStatus, value ); }
+    public string SolarStatus { get => _solarStatus; private set => SetProperty( ref _solarStatus, value ); }
     public N.Visibility SolarMapVisibility => _solarMap ? N.Visibility.Visible : N.Visibility.Collapsed;
     public string SolarMapButton => _solarMap ? "LOCAL" : "SOL";
     public string SolarScaleButton => _innerSolarMap ? "OUTER SYSTEM" : "INNER SYSTEM";
     public string SolarScaleText => _innerSolarMap ? "Linear scale: ±1.8 AU" : "Linear scale: ±32 AU";
-    public ICommand SolarMapCommand { get; }
-    public ICommand SolarScaleCommand { get; }
     private void LoadSolarSnapshot( ) {
         try {
             _planetStates = SolarSystemSnapshot.Load( Path.Combine( AppContext.BaseDirectory, "Data", "horizons.csv" ) );
@@ -102,87 +85,103 @@ public sealed class CommandDeck : Observable {
     public ObservableCollection<ShipViewModel> Ships { get; } = [];
     public ObservableCollection<LogEntry> Events { get; } = [];
     private ShipViewModel _selected = null!;
-    private bool _paused, _autoCamera, _showOrbits = true, _showLabels = true;
-    private float _exposure = 1.15f, _atmosphere = 1, _speed = 1;
-    private string _callSign = "ARKAEN / ORBITAL CONTROL", _performance = "Initializing renderer…", _adapter = "";
-    private N.Visibility _briefing = N.Visibility.Collapsed;
-    public ShipViewModel SelectedShip { get => _selected; set { if ( value is not null && Set( ref _selected, value ) ) { Notify( nameof(SelectionIndex) ); } } }
+    private string _performance = "Initializing renderer…";
+    public ShipViewModel SelectedShip { get => _selected; set { if ( value is not null && SetProperty( ref _selected, value ) ) { OnPropertyChanged( nameof(SelectionIndex) ); } } }
     public int SelectionIndex => Ships.IndexOf( SelectedShip );
-    public bool Paused { get => _paused; set { if ( Set( ref _paused, value ) ) { Simulation.Paused = value; Notify( nameof(PauseText) ); } } }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor( nameof(PauseText) )]
+    public partial bool Paused { get; set; }
+    partial void OnPausedChanged( bool value ) => Simulation.Paused = value;
     public string PauseText => Paused ? "▶  RESUME" : "Ⅱ  PAUSE";
-    public bool FollowSelection { get; set; }
+    [ObservableProperty]
+    public partial bool FollowSelection { get; set; }
     private float _interfaceScale = 1;
-    public float InterfaceScale { get => _interfaceScale; set { if ( Set( ref _interfaceScale, Math.Clamp( value, 0.8f, 1.5f ) ) ) Notify( nameof(InterfaceScaleText) ); } }
+    public float InterfaceScale { get => _interfaceScale; set { if ( SetProperty( ref _interfaceScale, Math.Clamp( value, 0.8f, 1.5f ) ) ) OnPropertyChanged( nameof(InterfaceScaleText) ); } }
     public string InterfaceScaleText => $"{InterfaceScale:P0}";
-    public ICommand IncreaseUiCommand { get; }
-    public ICommand DecreaseUiCommand { get; }
-    public bool AutoCamera { get => _autoCamera; set => Set( ref _autoCamera, value ); }
-    public bool ShowOrbits { get => _showOrbits; set => Set( ref _showOrbits, value ); }
-    public bool ShowLabels { get => _showLabels; set => Set( ref _showLabels, value ); }
-    public float Exposure { get => _exposure; set => Set( ref _exposure, value ); }
-    public float Atmosphere { get => _atmosphere; set => Set( ref _atmosphere, value ); }
-    public float Speed { get => _speed; set { if ( Set( ref _speed, value ) ) { Simulation.Speed = value; Notify( nameof(SpeedText) ); } } }
+    [ObservableProperty]
+    public partial bool AutoCamera { get; set; }
+    [ObservableProperty]
+    public partial bool ShowOrbits { get; set; } = true;
+    [ObservableProperty]
+    public partial bool ShowLabels { get; set; } = true;
+    [ObservableProperty]
+    public partial float Exposure { get; set; } = 1.15f;
+    [ObservableProperty]
+    public partial float Atmosphere { get; set; } = 1;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor( nameof(SpeedText) )]
+    public partial float Speed { get; set; } = 1;
+    partial void OnSpeedChanged( float value ) => Simulation.Speed = value;
     public string SpeedText => $"{Speed:F1}×";
     public string Credits => $"{Simulation.Credits:N0}";
     public string Research => $"{Simulation.Science:N0}";
     public string FleetCount => $"{Ships.Count:00} / 08";
     public string Clock => "T+ " + TimeSpan.FromSeconds( Simulation.Time ).ToString( @"hh\:mm\:ss" );
-    public string CallSign { get => _callSign; set => Set( ref _callSign, value ); }
-    public string Performance { get => _performance; private set => Set( ref _performance, value ); }
-    public string Adapter { get => _adapter; set => Set( ref _adapter, value ); }
-    public N.Visibility BriefingVisibility { get => _briefing; set => Set( ref _briefing, value ); }
-    public ICommand PauseCommand { get; }
-    public ICommand SurveyCommand { get; }
-    public ICommand PatrolCommand { get; }
-    public ICommand RecallCommand { get; }
-    public ICommand FocusCommand { get; }
-    public ICommand ResetCameraCommand { get; }
-    public ActionCommand LaunchCommand { get; }
-    public ICommand BriefingCommand { get; }
-    public ICommand DismissCommand { get; }
-    public ICommand FullscreenCommand { get; }
+    [ObservableProperty]
+    public partial string CallSign { get; set; } = "ARKAEN / ORBITAL CONTROL";
+    public string Performance { get => _performance; private set => SetProperty( ref _performance, value ); }
+    [ObservableProperty]
+    public partial string Adapter { get; set; } = "";
+    [ObservableProperty]
+    public partial N.Visibility BriefingVisibility { get; set; } = N.Visibility.Collapsed;
     public event Action? ToggleFullscreen;
     private double _notifyTime, _statsTime;
     private int _frames;
     public uint LastBatches { get; private set; }
 
     public CommandDeck( ) {
-        SolarMapCommand = new ActionCommand( () => {
-            _solarMap = !_solarMap;
-            if ( _solarMap ) LoadSolarSnapshot( );
-            Notify( nameof(SolarMapVisibility) ); Notify( nameof(SolarMapButton) );
-        } );
-        SolarScaleCommand = new ActionCommand( () => {
-            _innerSolarMap = !_innerSolarMap; UpdatePlanetMarkers( );
-            Notify( nameof(SolarScaleButton) ); Notify( nameof(SolarScaleText) );
-        } );
         foreach ( var ship in Simulation.Vessels ) Ships.Add( new( ship, Select ) );
         _selected = Ships[0];
-        PauseCommand = new ActionCommand( () => Paused = !Paused );
-        SurveyCommand = new ActionCommand( () => Simulation.Order( SelectedShip.Vessel, Mission.Survey ) );
-        PatrolCommand = new ActionCommand( () => Simulation.Order( SelectedShip.Vessel, Mission.Patrol ) );
-        RecallCommand = new ActionCommand( () => Simulation.Order( SelectedShip.Vessel, Mission.Return ) );
-        FocusCommand = new ActionCommand( () => {
-            var position = SelectedShip.Vessel.Position;
-            Camera.Target = position; Camera.Distance = 2.8f;
-            Camera.Yaw = MathF.Atan2( position.X, position.Z ); Camera.Pitch = 0.24f;
-            AutoCamera = false; FollowSelection = true;
-        } );
-        ResetCameraCommand = new ActionCommand( () => { Camera.Reset( ); FollowSelection = false; AutoCamera = false; } );
-        IncreaseUiCommand = new ActionCommand( () => InterfaceScale += 0.1f );
-        DecreaseUiCommand = new ActionCommand( () => InterfaceScale -= 0.1f );
-        LaunchCommand = new ActionCommand( () => {
-            if ( !Simulation.Launch( ) ) return;
-            var ship = new ShipViewModel( Simulation.Vessels[^1], Select ); Ships.Add( ship ); SelectedShip = ship;
-            Notify( nameof(FleetCount) ); LaunchCommand!.Refresh( );
-        }, () => Simulation.Vessels.Count < 8 && Simulation.Credits >= 160 );
-        BriefingCommand = new ActionCommand( () => BriefingVisibility = N.Visibility.Visible );
-        DismissCommand = new ActionCommand( () => BriefingVisibility = N.Visibility.Collapsed );
-        FullscreenCommand = new ActionCommand( () => ToggleFullscreen?.Invoke( ) );
         Simulation.Event += AddEvent;
         AddEvent( "Kepler Anchorage online. Fleet telemetry synchronized." );
         AddEvent( "Select a vessel, then survey the outer ring or engage patrol." );
     }
+
+    [RelayCommand]
+    void SolarMap( ) {
+        _solarMap = !_solarMap;
+        if ( _solarMap ) LoadSolarSnapshot( );
+        OnPropertyChanged( nameof(SolarMapVisibility) ); OnPropertyChanged( nameof(SolarMapButton) );
+    }
+    [RelayCommand]
+    void SolarScale( ) {
+        _innerSolarMap = !_innerSolarMap; UpdatePlanetMarkers( );
+        OnPropertyChanged( nameof(SolarScaleButton) ); OnPropertyChanged( nameof(SolarScaleText) );
+    }
+    [RelayCommand]
+    void Pause( ) => Paused = !Paused;
+    [RelayCommand]
+    void Survey( ) => Simulation.Order( SelectedShip.Vessel, Mission.Survey );
+    [RelayCommand]
+    void Patrol( ) => Simulation.Order( SelectedShip.Vessel, Mission.Patrol );
+    [RelayCommand]
+    void Recall( ) => Simulation.Order( SelectedShip.Vessel, Mission.Return );
+    [RelayCommand]
+    void Focus( ) {
+        var position = SelectedShip.Vessel.Position;
+        Camera.Target = position; Camera.Distance = 2.8f;
+        Camera.Yaw = MathF.Atan2( position.X, position.Z ); Camera.Pitch = 0.24f;
+        AutoCamera = false; FollowSelection = true;
+    }
+    [RelayCommand]
+    void ResetCamera( ) { Camera.Reset( ); FollowSelection = false; AutoCamera = false; }
+    [RelayCommand]
+    void IncreaseUi( ) => InterfaceScale += 0.1f;
+    [RelayCommand]
+    void DecreaseUi( ) => InterfaceScale -= 0.1f;
+    bool CanLaunch( ) => Simulation.Vessels.Count < 8 && Simulation.Credits >= 160;
+    [RelayCommand( CanExecute = nameof(CanLaunch) )]
+    void Launch( ) {
+        if ( !CanLaunch( ) || !Simulation.Launch( ) ) return;
+        var ship = new ShipViewModel( Simulation.Vessels[^1], Select ); Ships.Add( ship ); SelectedShip = ship;
+        OnPropertyChanged( nameof(FleetCount) ); LaunchCommand.NotifyCanExecuteChanged( );
+    }
+    [RelayCommand]
+    void Briefing( ) => BriefingVisibility = N.Visibility.Visible;
+    [RelayCommand]
+    void Dismiss( ) => BriefingVisibility = N.Visibility.Collapsed;
+    [RelayCommand]
+    void Fullscreen( ) => ToggleFullscreen?.Invoke( );
 
     private void Select( ShipViewModel ship ) => SelectedShip = ship;
     public void AddEvent( string text ) {
@@ -203,8 +202,8 @@ public sealed class CommandDeck : Observable {
         if ( _notifyTime < 0.1 ) return;
         _notifyTime = 0;
         foreach ( var ship in Ships ) ship.Refresh( );
-        Notify( nameof(Credits) ); Notify( nameof(Research) ); Notify( nameof(Clock) );
-        LaunchCommand.Refresh( );
+        OnPropertyChanged( nameof(Credits) ); OnPropertyChanged( nameof(Research) ); OnPropertyChanged( nameof(Clock) );
+        LaunchCommand.NotifyCanExecuteChanged( );
     }
     public void ReportFrame( double dt, uint batches ) {
         LastBatches = batches; _frames++; _statsTime += dt;

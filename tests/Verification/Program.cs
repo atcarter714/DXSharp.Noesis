@@ -28,6 +28,15 @@ static class Program {
         N.GUI.LoadApplicationResources( "Theme/NoesisTheme.DarkBlue.xaml" );
         var content = (N.FrameworkElement)N.GUI.LoadXaml( "Dashboard.xaml" );
         var deck = new CommandDeck( ); content.DataContext = deck;
+        var changed = new List<string?>( );
+        deck.PropertyChanged += ( _, e ) => changed.Add( e.PropertyName );
+        deck.Paused = true;
+        Check( deck.Simulation.Paused && changed.Contains( nameof(CommandDeck.Paused) ) && changed.Contains( nameof(CommandDeck.PauseText) ), "Generated pause notification or simulation synchronization failed." );
+        deck.Paused = false;
+        changed.Clear( );
+        deck.Speed = 2;
+        Check( deck.Simulation.Speed == 2 && changed.Contains( nameof(CommandDeck.SpeedText) ), "Generated speed notification or simulation synchronization failed." );
+        deck.Speed = 1;
         var view = N.GUI.CreateView( content );
         var input = new OverlayInput( view );
         float scale = 1; int width = 1600, height = 960;

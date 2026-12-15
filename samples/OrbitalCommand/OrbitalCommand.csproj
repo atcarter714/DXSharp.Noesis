@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/DXSharp.Noesis/DXSharp.Noesis.csproj" />
     <PackageReference Include="Noesis.App" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
     <None Update="Ui/Dashboard.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Data/horizons.csv" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Scene.hlsl" CopyToOutputDirectory="PreserveNewest" />
