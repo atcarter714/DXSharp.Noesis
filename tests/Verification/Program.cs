@@ -8,8 +8,12 @@ using N = Noesis;
 static class Program {
     static int _checks, _errors ;
 
-    static int Main( ) {
+    static int Main( string[] args ) {
         try {
+            if ( args.Length == 2 && args[0] is "--studio-check" or "--studio-export" ) {
+                StudioContracts.Run( Path.GetFullPath( args[1] ), args[0] == "--studio-export" );
+                return 0;
+            }
             N.GUI.DisableInspector( ); N.GUI.DisableSocketInit( );
             N.Log.SetLogCallback( ( level, channel, message ) => {
                 if ( level >= N.LogLevel.Warning ) Console.WriteLine( $"Noesis {level} [{channel}] {message}" );

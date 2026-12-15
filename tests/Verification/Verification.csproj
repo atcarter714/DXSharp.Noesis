@@ -8,6 +8,7 @@
     <NoesisTargetSystem Condition="'$(OS)' != 'Windows_NT'">linux</NoesisTargetSystem>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/DXSharp.Noesis.Studio/DXSharp.Noesis.Studio.csproj" />
     <PackageReference Include="Noesis.GUI" />
     <PackageReference Include="Noesis.App" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
