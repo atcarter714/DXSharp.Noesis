@@ -1,0 +1,13 @@
+<Class Name="ShipViewModel">
+  <Property Name="Distance" Type="String"/>
+  <Property Name="MarkerText" Type="String"/>
+  <Property Name="Name" Type="String"/>
+  <Property Name="Role" Type="String"/>
+  <Property Name="Status" Type="String"/>
+  <Property Name="AnchorX" Type="Number"/>
+  <Property Name="AnchorY" Type="Number"/>
+  <Property Name="LeaderX" Type="Number"/>
+  <Property Name="LeaderY" Type="Number"/>
+  <Property Name="Progress" Type="Number"/>
+  <Property Name="MarkerVisibility" Type="String"/>
+</Class>

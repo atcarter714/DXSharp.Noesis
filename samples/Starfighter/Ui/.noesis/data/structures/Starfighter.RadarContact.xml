@@ -1,0 +1,6 @@
+<Class Name="RadarContact">
+  <Property Name="Color" Type="String"/>
+  <Property Name="Left" Type="Number"/>
+  <Property Name="Top" Type="Number"/>
+  <Property Name="Size" Type="Number"/>
+</Class>

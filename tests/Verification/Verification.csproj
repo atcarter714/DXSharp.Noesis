@@ -8,6 +8,7 @@
     <NoesisTargetSystem Condition="'$(OS)' != 'Windows_NT'">linux</NoesisTargetSystem>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/DXSharp.Noesis.Studio/DXSharp.Noesis.Studio.csproj" />
     <PackageReference Include="Noesis.GUI" />
     <PackageReference Include="Noesis.App" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
@@ -24,7 +25,7 @@
     <Compile Include="../../samples/OrbitalCommand/ThemeFontProvider.cs" Link="ThemeFontProvider.cs" />
     <Compile Include="../../src/DXSharp.Noesis/WorldPanelGeometry.cs" Link="WorldPanelGeometry.cs" />
     <Compile Include="../../src/DXSharp.Noesis/OverlayInput.cs" Link="OverlayInput.cs" />
-    <None Include="../../samples/OrbitalCommand/Ui/*.xaml" Link="Ui/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/OrbitalCommand/Ui/*.xaml" Exclude="../../samples/OrbitalCommand/Ui/GlobalResources.xaml" Link="Ui/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/Starfighter/Assets/cockpit.mesh" Link="Assets/cockpit.mesh" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/Starfighter/Ui/*.xaml" Link="Ui/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
