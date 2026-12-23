@@ -8,19 +8,55 @@ using N = Noesis;
 static class Program {
     static int _checks, _errors ;
 
-    static int Main( ) {
+    [STAThread]
+    static int Main( string[] args ) {
         try {
+            if ( args.Length == 2 && args[0] is "--studio-check" or "--studio-export" ) {
+                StudioContracts.Run( Path.GetFullPath( args[1] ), args[0] == "--studio-export" );
+                return 0;
+            }
             N.GUI.DisableInspector( ); N.GUI.DisableSocketInit( );
             N.Log.SetLogCallback( ( level, channel, message ) => {
                 if ( level >= N.LogLevel.Warning ) Console.WriteLine( $"Noesis {level} [{channel}] {message}" );
                 if ( level == N.LogLevel.Error ) _errors++;
             } );
             N.GUI.Init( );
-            try { Verify( ); VerifyStarfighter( ); } finally { N.GUI.Shutdown( ); }
+            try {
+                if ( args.Length > 0 && args[0] == "--startup-probe" ) {
+                    if(args.Length<2||args.Length>3||args[1] is not ("orbital" or "starfighter")||(args.Length==3&&args[2] is not ("unbound" or "bound")))
+                        throw new ArgumentException("Usage: --startup-probe orbital|starfighter [unbound|bound]");
+                    ProbeStartup(args[1],args.Length!=3||args[2]=="bound");
+                } else { Verify( ); VerifyStarfighter( ); }
+            } finally { N.GUI.Shutdown( ); }
             Check( _errors == 0, "Noesis reported a XAML, font, or binding error." );
             Console.WriteLine( $"PASS: {_checks} checks — XAML, bindings, input, DPI, simulation, picking and mesh data." );
             return 0;
         } catch ( Exception error ) { Console.Error.WriteLine( error ); return 1; }
+    }
+    static void ProbeStartup( string sample, bool bind ) {
+        void Stage(string message) { Console.WriteLine("STARTUP: "+message); Console.Out.Flush(); }
+        Stage("Configure providers");
+        NoesisApp.Application.SetThemeProviders(new NoesisApp.LocalXamlProvider(Path.Combine(AppContext.BaseDirectory,"Ui")));
+        N.GUI.SetFontProvider(new ThemeFontProvider());
+        N.GUI.LoadApplicationResources("Theme/NoesisTheme.DarkBlue.xaml");
+        string xaml=sample=="orbital"?"Dashboard.xaml":"Cockpit.xaml";
+        Stage("LoadXaml "+xaml);
+        var content=(N.FrameworkElement)N.GUI.LoadXaml(xaml);
+        object? model=null;
+        if(bind) {
+            Stage("Construct view model");
+            model=sample=="orbital"?(object)new CommandDeck():new Fighter.StarfighterGame();
+            Stage("Set DataContext");
+            content.DataContext=model;
+        }
+        Stage("CreateView (no D3D12 device or renderer)");
+        var view=N.GUI.CreateView(content);
+        Stage("SetSize and Activate");
+        view.SetSize(1600,960); view.Activate();
+        Stage("First Update"); view.Update(.016);
+        Stage("Second Update"); view.Update(.032);
+        Stage("PASS");
+        GC.KeepAlive(model);
     }
     static void Verify( ) {
         NoesisApp.Application.SetThemeProviders( new NoesisApp.LocalXamlProvider( Path.Combine( AppContext.BaseDirectory, "Ui" ) ) );
@@ -28,6 +64,15 @@ static class Program {
         N.GUI.LoadApplicationResources( "Theme/NoesisTheme.DarkBlue.xaml" );
         var content = (N.FrameworkElement)N.GUI.LoadXaml( "Dashboard.xaml" );
         var deck = new CommandDeck( ); content.DataContext = deck;
+        var changed = new List<string?>( );
+        deck.PropertyChanged += ( _, e ) => changed.Add( e.PropertyName );
+        deck.Paused = true;
+        Check( deck.Simulation.Paused && changed.Contains( nameof(CommandDeck.Paused) ) && changed.Contains( nameof(CommandDeck.PauseText) ), "Pause notification or simulation synchronization failed." );
+        deck.Paused = false;
+        changed.Clear( );
+        deck.Speed = 2;
+        Check( deck.Simulation.Speed == 2 && changed.Contains( nameof(CommandDeck.SpeedText) ), "Speed notification or simulation synchronization failed." );
+        deck.Speed = 1;
         var view = N.GUI.CreateView( content );
         var input = new OverlayInput( view );
         float scale = 1; int width = 1600, height = 960;
@@ -115,7 +160,13 @@ static class Program {
             router.Wheel( cx, cy, 120 );
             Check( deck.Camera.Distance < distance, "World wheel input was swallowed by Noesis." );
             yaw = deck.Camera.Yaw;
-            router.Down( 80, 140, N.MouseButton.Left ); router.Move( cx, cy ); router.Up( cx, cy, N.MouseButton.Left );
+            var fleetPanel=Find<N.FrameworkElement>("FleetPanel");
+            var panelPoint=fleetPanel.PointToScreen(new N.Point(fleetPanel.ActualWidth/2,Math.Min(20,fleetPanel.ActualHeight/2)));
+            int px=(int)panelPoint.X, py=(int)panelPoint.Y;
+            Check(input.BlocksSceneAt(px,py),"Fleet panel did not block scene input.");
+            router.Down(px,py,N.MouseButton.Left);
+            Check(router.Owner==PointerOwner.Interface,"Panel gesture acquired scene ownership.");
+            router.Move(cx,cy); router.Up(cx,cy,N.MouseButton.Left);
             Check( deck.Camera.Yaw == yaw, "Dragging from a panel into the world moved the camera." );
             router.Down( cx, cy, N.MouseButton.Right ); router.Cancel( );
             yaw = deck.Camera.Yaw; router.Move( cx + 80, cy );
@@ -132,6 +183,19 @@ static class Program {
             var graphicsBottom = graphics.PointToScreen( new( 0, graphics.ActualHeight ) );
             Check( resetBottom.Y < graphicsBottom.Y, "The render-controls reset button was clipped." );
             Check( DisplayMetrics.Scale( 2160, 96, 1 ) > 1.2f, "Large-display UI did not gain a readable scale." );
+            Check( DisplayMetrics.Scale( 1280, 840, 192, 1.5f ) <= 1280f/1080f, "UI width cap failed." );
+            var sol=ApproximateEphemeris.At(2451545.0);
+            Check(sol.Count==8 && Math.Abs(Math.Sqrt(sol[2].X*sol[2].X+sol[2].Y*sol[2].Y+sol[2].Z*sol[2].Z)-.9833)<.003,"J2000 Earth distance mismatch.");
+            Check(sol.All(p=>double.IsFinite(p.X)&&double.IsFinite(p.Y)&&double.IsFinite(p.Z)),"Nonfinite ephemeris.");
+            var ha=new PlanetState(399,"Earth",2451545,1,2,3,2,0,-1);
+            var hb=new PlanetState(399,"Earth",2451546,3,2,2,2,0,-1);
+            var hm=HorizonsSeries.Interpolate(ha,hb,2451545.5,.5,1);
+            Check(Math.Abs(hm.X-2)<1e-10&&Math.Abs(hm.Z-2.5)<1e-10&&Math.Abs(hm.Vx-2)<1e-10,"Horizons interpolation failed for linear motion.");
+            deck.Solar3DCommand.Execute(null); Check(deck.Solar3D&&deck.Camera.SolarMode&&deck.SolarStates.Count==8,"3D solar mode failed.");
+            var earthBefore=deck.SolarStates[2];
+            deck.SolarNextCommand.Execute(null);
+            Check(deck.SolarStates[2].JulianDateTdb>earthBefore.JulianDateTdb&&deck.SolarStates[2].X!=earthBefore.X,"Solar epoch did not advance.");
+            deck.Solar3DCommand.Execute(null); Check(!deck.Camera.SolarMode&&!deck.Solar3D,"Local view did not restore.");
             deck.IncreaseUiCommand.Execute( null ); Check( deck.InterfaceScale > 1, "Interface scaling command failed." );
             deck.DecreaseUiCommand.Execute( null );
             for ( int i = 0; i < 1400; i++ ) deck.Tick( 1.0 / 60, width, height, scale );
@@ -147,8 +211,10 @@ static class Program {
             deck.Tick( 0.1, width, height, scale );
             Check( vessel.Mission == Mission.Patrol && vessel.Phase != phase, "Patrol did not advance the selected vessel." );
             deck.RecallCommand.Execute( null ); float radius = vessel.Radius;
-            deck.Tick( 0.1, width, height, scale );
-            Check( vessel.Radius < radius, "Recall did not converge on the anchorage." );
+            for(int i=0;i<120;i++) deck.Tick(1.0/60,width,height,scale);
+            Check( vessel.Radius < radius, "Recall did not begin the bounded transfer." );
+            float heading=vessel.Heading; deck.Tick(1.0/60,width,height,scale);
+            Check(Math.Abs(MathF.IEEERemainder(vessel.Heading-heading,MathF.Tau))<=2.8f/60+.0001f,"Ship attitude snapped during transfer.");
             deck.Camera.Reset( );
             Vector3 front = Vector3.Normalize( deck.Camera.Position ) * 2;
             Check( deck.Camera.Project( front, width, height, out _ ), "A visible world point failed camera projection." );
@@ -195,8 +261,60 @@ static class Program {
             Check( !panel.TryPick( Vector3.Zero, Vector3.UnitX, out _, out _ ), "Parallel panel ray incorrectly hit." );
             Check( !panel.TryPick( Vector3.Zero, new( 2, 0, 1 ), out _, out _ ), "Ray outside the panel incorrectly hit." );
             var flightProbe = new Fighter.StarfighterGame( );
+            Vector3 initialNose = flightProbe.Forward, initialVelocity = flightProbe.Velocity;
             flightProbe.Steer( 0, -80 );
-            Check( flightProbe.Forward.Y > 0, "Moving the steering pointer up did not pitch the airframe up." );
+            Check( flightProbe.Forward == initialNose && flightProbe.AngularVelocity == Vector3.Zero, "Mouse event changed the airframe without advancing physics." );
+            flightProbe.Tick( .025, false, false, false, false, false, false, false, false, false, false, false, false, false, false );
+            Check( flightProbe.Forward.Y > 0, "Virtual flight stick did not command nose-up rotation." );
+            Check( Math.Abs( flightProbe.AngularVelocity.X ) <= Fighter.StarfighterGame.MaxAngularAcceleration.X * .025f + .0001f, "Mouse steering exceeded pitch acceleration." );
+            Check( flightProbe.Velocity == initialVelocity, "Rotation changed inertial linear velocity." );
+            flightProbe.ReleaseSteering( );
+            for ( int i = 0; i < 12; ++i )
+                flightProbe.Tick( .025, false, false, false, false, false, false, false, false, false, false, false, false, false, false );
+            Check( flightProbe.AngularVelocity.Length( ) < .0001f, "Released stick did not counter-thrust to zero rate." );
+            Check( flightProbe.Velocity == initialVelocity, "Vacuum coasting lost momentum." );
+            var keyProbe = new Fighter.StarfighterGame( );
+            for ( int i = 0; i < 12; ++i )
+                keyProbe.Tick( .025, false, true, true, false, false, true, false, false, false, false, false, false, false, false );
+            Check( keyProbe.Forward.Y > 0 && keyProbe.Right.Y < 0, "Pitch-up / roll-right convention incorrect." );
+            Check( Math.Abs( keyProbe.AngularVelocity.Y ) <= Fighter.StarfighterGame.MaxAngularRate.Y, "Yaw exceeded limited rate." );
+            var calibration = Fighter.CockpitCalibration.Bundled;
+            // The optional private cockpit bake is deliberately not tracked. Always exercise
+            // the actual DXCM parser with a deterministic, original test fixture.
+            string fixture = Path.Combine( Path.GetTempPath( ), Guid.NewGuid( ).ToString( "N" ) + ".mesh" );
+            IReadOnlyList<Fighter.MeshData> cockpitChunks;
+            try {
+                using ( var writer = new BinaryWriter( File.Create( fixture ) ) ) {
+                    writer.Write( new byte[] { (byte)'D', (byte)'X', (byte)'C', (byte)'M' } );
+                    writer.Write( 1u ); writer.Write( 1u ); writer.Write( 6u ); writer.Write( 6u );
+                    for ( int vertex = 0; vertex < 6; vertex++ ) {
+                        writer.Write( (float)(vertex % 3) ); writer.Write( (float)(vertex / 3) ); writer.Write( 0f );
+                        writer.Write( 0f ); writer.Write( 1f ); writer.Write( 0f );
+                        writer.Write( vertex < 3 ? 209f / 255 : 1f );
+                        writer.Write( vertex < 3 ? 107f / 255 : 1f );
+                        writer.Write( vertex < 3 ? 1f / 255 : 1f );
+                    }
+                    for ( ushort vertex = 0; vertex < 6; vertex++ ) writer.Write( vertex );
+                }
+                cockpitChunks = Fighter.CockpitMeshFile.Load( fixture );
+            } finally { File.Delete( fixture ); }
+            int removed = 0;
+            foreach ( var chunk in cockpitChunks ) {
+                var calibrated = calibration.Apply( chunk );
+                removed += (chunk.Indices.Length - calibrated.Indices.Length) / 3;
+                Check( calibrated.Vertices.Length == chunk.Vertices.Length, "Cockpit calibration changed vertex count." );
+                Check( calibrated.Vertices.All( v => float.IsFinite(v.Position.LengthSquared()) && Math.Abs(v.Normal.Length()-1) < .002f ), "Cockpit calibration generated invalid vertex data." );
+            }
+            Check( removed == 1 && cockpitChunks.Single( ).Indices.Length == 6, "Expected exactly the synthetic windshield triangle to be excluded." );
+            string localCockpit = Path.Combine( AppContext.BaseDirectory, "Assets", "cockpit.mesh" );
+            if ( File.Exists( localCockpit ) ) {
+                var localChunks = Fighter.CockpitMeshFile.Load( localCockpit );
+                Check( localChunks.Count > 0, "Optional cockpit asset has no geometry." );
+            }
+            var eye = calibration.Eye;
+            var probeMesh = new Fighter.MeshData( [new Fighter.Vertex(eye,Vector3.UnitY,Vector3.One),new Fighter.Vertex(eye-Vector3.UnitZ,-Vector3.UnitZ,Vector3.One),new Fighter.Vertex(eye+Vector3.UnitX,Vector3.UnitX,Vector3.One)], [0,1,2] );
+            var transformed = calibration.Apply( probeMesh );
+            Check( transformed.Vertices[0].Position.Length() < .0001f && Vector3.Distance(transformed.Vertices[1].Position,Vector3.UnitZ) < .0001f, "Baked cockpit forward does not match ship +Z." );
             flightProbe.CenterLook( );
             var beforeLook = flightProbe.Forward;
             flightProbe.Look( 0, -30 );

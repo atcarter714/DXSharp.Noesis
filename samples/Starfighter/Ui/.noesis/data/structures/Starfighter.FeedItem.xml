@@ -1,0 +1,4 @@
+<Class Name="FeedItem">
+  <Property Name="Stamp" Type="String"/>
+  <Property Name="Message" Type="String"/>
+</Class>

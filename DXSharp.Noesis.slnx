@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/DXSharp.Noesis/DXSharp.Noesis.csproj" />
+    <Project Path="src/DXSharp.Noesis.Studio/DXSharp.Noesis.Studio.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Verification/Verification.csproj" />

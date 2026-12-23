@@ -1,11 +1,14 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using DXSharp.Noesis.Samples;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using N = Noesis;
 
 namespace OrbitalCommand;
 
+// Keep the native Noesis reflection boundary limited to the original CLR contracts.
+// Toolkit commands remain an implementation detail behind ActionCommand.
 public abstract class Observable : INotifyPropertyChanged {
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void Notify( [CallerMemberName] string? name = null ) => PropertyChanged?.Invoke( this, new( name ) );
@@ -14,14 +17,6 @@ public abstract class Observable : INotifyPropertyChanged {
         field = value; Notify( name ); return true;
     }
 }
-
-public sealed class ActionCommand( Action action, Func<bool>? enabled = null ) : ICommand {
-    public event EventHandler? CanExecuteChanged;
-    public bool CanExecute( object? parameter ) => enabled?.Invoke( ) ?? true;
-    public void Execute( object? parameter ) { if ( CanExecute( parameter ) ) action( ); }
-    public void Refresh( ) => CanExecuteChanged?.Invoke( this, EventArgs.Empty );
-}
-
 public sealed class ShipViewModel : Observable {
     public Vessel Vessel { get; }
     public string Name => Vessel.Name;
@@ -57,6 +52,8 @@ public sealed class ShipViewModel : Observable {
 
 }
 
+public sealed record SolarWorldLabel(string Name,float X,float Y);
+
 public sealed class LogEntry {
     public required string Time { get; init; }
     public required string Message { get; init; }
@@ -65,36 +62,138 @@ public sealed class LogEntry {
 public sealed class CommandDeck : Observable {
     public Simulation Simulation { get; } = new( );
     public ObservableCollection<PlanetMarker> PlanetMarkers { get; } = [];
+    public ObservableCollection<OrbitSegment> SolarOrbits { get; } = [];
     private IReadOnlyList<PlanetState> _planetStates = [];
-    private bool _solarMap, _innerSolarMap = true;
-    private string _solarStatus = "No Horizons cache. Run eng/assets/fetch-horizons.py and rebuild.";
-    public string SolarStatus { get => _solarStatus; private set => Set( ref _solarStatus, value ); }
-    public N.Visibility SolarMapVisibility => _solarMap ? N.Visibility.Visible : N.Visibility.Collapsed;
-    public string SolarMapButton => _solarMap ? "LOCAL" : "SOL";
-    public string SolarScaleButton => _innerSolarMap ? "OUTER SYSTEM" : "INNER SYSTEM";
-    public string SolarScaleText => _innerSolarMap ? "Linear scale: ±1.8 AU" : "Linear scale: ±32 AU";
-    public ICommand SolarMapCommand { get; }
-    public ICommand SolarScaleCommand { get; }
-    private void LoadSolarSnapshot( ) {
-        try {
-            _planetStates = SolarSystemSnapshot.Load( Path.Combine( AppContext.BaseDirectory, "Data", "horizons.csv" ) );
-            SolarStatus = FormattableString.Invariant( $"NASA/JPL Horizons · JD {_planetStates[0].JulianDateTdb:F5} TDB · heliocentric ecliptic XY" );
-            UpdatePlanetMarkers( );
-        } catch ( Exception e ) when ( e is IOException or InvalidDataException or UnauthorizedAccessException or FormatException or OverflowException ) {
-            _planetStates = []; PlanetMarkers.Clear( );
-            SolarStatus = "Horizons cache unavailable. Run eng/assets/fetch-horizons.py and rebuild. " + e.Message;
+    private bool _solarMap;
+    private bool _solar3D;
+    private HorizonsSeries? _series;
+    private bool _usingHorizons;
+    public string SolarEphemerisSource => _usingHorizons ? "JPL Horizons · interpolated states" : "JPL fitted elements · Earth–Moon barycenter";
+    private double _solarJd=2461370.5;
+    private bool _solarClockRunning=true;
+    private float _daysPerSecond=2;
+    private double _solarUiTime;
+    public bool Solar3D => _solar3D;
+    public N.Visibility Solar3DVisibility => Solar3D ? N.Visibility.Visible : N.Visibility.Collapsed;
+    public string Solar3DButton => Solar3D ? "KEPLER" : "3D SOL";
+    public string WorldTitle => Solar3D ? "SOL / HELIOCENTRIC" : "KEPLER / 07";
+    public string WorldSubtitle => Solar3D ? "3D · J2000 ecliptic AU · "+SolarEphemerisSource : "Terrestrial world · equatorial ring system";
+    public string SolarDateText => DateTime.UnixEpoch.AddDays(_solarJd-2440587.5).ToString("yyyy-MM-dd HH:mm")+" TDB (approx.)";
+    public bool SolarClockRunning { get=>_solarClockRunning; set=>Set(ref _solarClockRunning,value); }
+    public float DaysPerSecond { get=>_daysPerSecond; set { if(Set(ref _daysPerSecond,Math.Clamp(value,0,30))) Notify(nameof(SolarRateText)); } }
+    public string SolarRateText => $"{DaysPerSecond:F1} days/s";
+    public IReadOnlyList<PlanetState> SolarStates { get; private set; }=[];
+    public ObservableCollection<SolarWorldLabel> SolarWorldLabels { get; }=[];
+    public ICommand Solar3DCommand { get; }
+    public ICommand SolarPreviousCommand { get; }
+    public ICommand SolarNextCommand { get; }
+    public ICommand SolarTodayCommand { get; }
+    public ICommand SolarInnerCommand { get; }
+    private int _solarFocus=-1;
+    public void ClearSolarFocus()=>_solarFocus=-1;
+    public static System.Numerics.Vector3 SolarPosition(PlanetState state)=>new((float)state.X,(float)state.Z,(float)state.Y);
+    public float SolarRadius(int index) {
+        double physical=(index<0?695700:ApproximateEphemeris.RadiiKm[index])/149597870.7;
+        if(BodyScale<=1)return (float)physical;
+        // A separate visibility cap prevents the exaggerated Sun swallowing Mercury.
+        return (float)Math.Min(index<0?.15:0.10,physical*BodyScale);
+    }
+    private void SetSolarDate(double jd) {
+        _solarJd=Math.Clamp(jd,2378496.5,2469807.5);
+        RefreshSolarStates();
+        Notify(nameof(SolarDateText));
+    }
+    private void RefreshSolarStates() {
+        bool previous=_usingHorizons;
+        if(_series!=null&&_series.TryAt(_solarJd,out var actual)) { SolarStates=actual; _usingHorizons=true; }
+        else if(_planetStates.Count==8&&_planetStates.All(p=>p.JulianDateTdb==_solarJd)&&SolarStatus.StartsWith("NASA/JPL Horizons",StringComparison.Ordinal)) {
+            SolarStates=_planetStates; _usingHorizons=true;
+        } else { SolarStates=ApproximateEphemeris.At(_solarJd); _usingHorizons=false; }
+        if(previous!=_usingHorizons) { Notify(nameof(SolarEphemerisSource));Notify(nameof(WorldSubtitle)); }
+    }
+    private void ToggleSolar3D() {
+        _solar3D=!_solar3D;
+        if(_solarMap) { _solarMap=false; Notify(nameof(SolarMapVisibility)); Notify(nameof(SolarMapButton)); }
+        FollowSelection=false; AutoCamera=false; _solarFocus=-1;
+        Camera.SolarMode=_solar3D; Camera.Reset();
+        if(_solar3D && SolarStates.Count==0) {
+            LoadSolarSnapshot();
+            try { _series=HorizonsSeries.Load(Path.Combine(AppContext.BaseDirectory,"Data","horizons-series.csv")); }
+            catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException or FormatException or OverflowException) { _series=null; }
+            SetSolarDate(_series?.Start??_epoch);
+        }
+        if(!_solar3D)SolarWorldLabels.Clear();
+        Notify(nameof(Solar3D)); Notify(nameof(Solar3DVisibility)); Notify(nameof(Solar3DButton));
+        Notify(nameof(WorldTitle)); Notify(nameof(WorldSubtitle));
+    }
+    private void LayoutSolarLabels(float width,float height,float scale) {
+        SolarWorldLabels.Clear();
+        if(!ShowLabels)return;
+        var viewport=Camera.GetViewport(width,height);
+        var occupied=new List<ScreenViewport>();
+        var bodies=new[]{("Sun",System.Numerics.Vector3.Zero)}.Concat(SolarStates.Select(p=>(p.Name,SolarPosition(p))));
+        foreach(var (name,pos) in bodies) {
+            if(!Camera.Project(pos,width,height,out var screen))continue;
+            float x=screen.X+9*scale,y=screen.Y-8*scale,w=(name.Length*7+12)*scale,h=20*scale;
+            if(x+w>viewport.X+viewport.Width||y<viewport.Y+76*scale||y+h>viewport.Y+viewport.Height-100*scale)continue;
+            var box=new ScreenViewport(x,y,w,h);
+            if(occupied.Any(b=>box.X<b.X+b.Width&&box.X+box.Width>b.X&&box.Y<b.Y+b.Height&&box.Y+box.Height>b.Y))continue;
+            occupied.Add(box); SolarWorldLabels.Add(new(name,x/scale,y/scale));
         }
     }
-    private void UpdatePlanetMarkers( ) {
-        PlanetMarkers.Clear( );
-        if ( _planetStates.Count == 0 ) return;
-        double extent = _innerSolarMap ? 1.8 : 32.0;
-        const double radius = 250;
-        foreach ( PlanetState state in _planetStates ) {
-            if ( Math.Abs( state.X ) > extent || Math.Abs( state.Y ) > extent ) continue;
-            double distance = Math.Sqrt( state.X * state.X + state.Y * state.Y + state.Z * state.Z );
-            PlanetMarkers.Add( new( state.Name, (float)(280 + state.X / extent * radius - 4),
-                (float)(280 - state.Y / extent * radius - 4), FormattableString.Invariant( $"{distance:F2} AU" ) ) );
+    private float _solarZoom = 0, _bodyScale = 600;
+    private double _epoch = 2461370.5;
+    private string _solarStatus = "Select SOL to load ephemerides.";
+    public string SolarStatus { get => _solarStatus; private set => Set( ref _solarStatus, value ); }
+    public N.Visibility SolarMapVisibility => _solarMap ? N.Visibility.Visible : N.Visibility.Collapsed;
+    public N.BitmapImage? SolarBackdrop => SolarArtwork.Load("milkyway.jpg");
+    public string SolarMapButton => _solarMap ? "LOCAL" : "SOL";
+    public float SolarZoom { get => _solarZoom; set { if (Set(ref _solarZoom,Math.Clamp(value,0,4))) { Notify(nameof(SolarScaleText));UpdatePlanetMarkers(); } } }
+    public float BodyScale { get => _bodyScale; set { if (Set(ref _bodyScale,Math.Clamp(value,1,2000))) { Notify(nameof(BodyScaleText));UpdatePlanetMarkers(); } } }
+    public double SolarExtent => 32.0 / Math.Pow(2,SolarZoom);
+    public string SolarScaleText => $"±{SolarExtent:F2} AU vertically";
+    public string BodyScaleText => BodyScale <= 1 ? "True relative radii" : $"Radius ×{BodyScale:F0} (visibility limits)";
+    public string SolarArtStatus => SolarArtwork.Status;
+    public ICommand SolarMapCommand { get; }
+    public ICommand SolarScaleCommand { get; }
+    public ICommand SolarResetCommand { get; }
+    private void LoadSolarSnapshot() {
+        string path=Path.Combine(AppContext.BaseDirectory,"Data","horizons.csv");
+        try {
+            _planetStates=SolarSystemSnapshot.Load(path); _epoch=_planetStates[0].JulianDateTdb;
+            SolarStatus=FormattableString.Invariant($"NASA/JPL Horizons · JD {_epoch:F5} TDB · geometric heliocentric J2000 ecliptic");
+        } catch (Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException or FormatException or OverflowException) {
+            _epoch=DateTime.UtcNow.Subtract(DateTime.UnixEpoch).TotalDays+2440587.5+69.184/86400;
+            _epoch=Math.Clamp(_epoch,2378496.5,2469807.5);
+            _planetStates=ApproximateEphemeris.At(_epoch);
+            SolarStatus=FormattableString.Invariant($"NASA/JPL fitted elements · approximate JD {_epoch:F5} TDB · Earth–Moon barycenter; Horizons cache unavailable");
+        }
+        UpdatePlanetMarkers();
+    }
+    private void UpdatePlanetMarkers() {
+        PlanetMarkers.Clear(); SolarOrbits.Clear();
+        if(_planetStates.Count==0)return;
+        const double cx=600,cy=350; double unit=350/SolarExtent;
+        string[] colors=["#8D8780","#D7BB85","#3982B5","#BC633C","#C4A27F","#D8BD85","#8CCAD0","#4269BB"];
+        float diameter(double km) {
+            double d=2*km/149597870.7*unit*BodyScale;
+            return (float)(BodyScale<=1 ? d : Math.Clamp(d,5,km>100000?40:100));
+        }
+        float sun=diameter(695700); PlanetMarkers.Add(new("Sun",(float)(cx-sun/2),(float)(cy-sun/2),"0 AU",sun,"#F6BD4D",(float)(cx+sun/2+4),(float)cy));
+        for(int i=0;i<8;i++) {
+            var state=_planetStates[i];
+            double x=cx+state.X*unit,y=cy-state.Y*unit;
+            if(x>=0&&x<=1200&&y>=0&&y<=700) {
+                float d=diameter(ApproximateEphemeris.RadiiKm[i]);
+                double distance=Math.Sqrt(state.X*state.X+state.Y*state.Y+state.Z*state.Z);
+                PlanetMarkers.Add(new(state.Name,(float)x-d/2,(float)y-d/2,$"{distance:F2} AU",d,colors[i],(float)Math.Clamp(x+d/2+5,0,1110),(float)Math.Clamp(y-d/2,0,665)));
+            }
+            // Reference ellipses from JPL fitted elements, not integrated Horizons tracks.
+            var prev=ApproximateEphemeris.Position(i,_epoch,0);
+            for(int k=1;k<=128;k++) {
+                var next=ApproximateEphemeris.Position(i,_epoch,k*2*Math.PI/128);
+                SolarOrbits.Add(new((float)(cx+prev.X*unit),(float)(cy-prev.Y*unit),(float)(cx+next.X*unit),(float)(cy-next.Y*unit)));prev=next;
+            }
         }
     }
 
@@ -147,14 +246,21 @@ public sealed class CommandDeck : Observable {
     public uint LastBatches { get; private set; }
 
     public CommandDeck( ) {
+        Solar3DCommand=new ActionCommand(ToggleSolar3D);
+        SolarPreviousCommand=new ActionCommand(()=>SetSolarDate(_solarJd-30));
+        SolarNextCommand=new ActionCommand(()=>SetSolarDate(_solarJd+30));
+        SolarTodayCommand=new ActionCommand(()=>SetSolarDate(DateTime.UtcNow.Subtract(DateTime.UnixEpoch).TotalDays+2440587.5+69.184/86400));
+        SolarInnerCommand=new ActionCommand(()=>{ClearSolarFocus();Camera.Target=System.Numerics.Vector3.Zero;Camera.Distance=Camera.Distance>12?5:78;});
         SolarMapCommand = new ActionCommand( () => {
             _solarMap = !_solarMap;
             if ( _solarMap ) LoadSolarSnapshot( );
             Notify( nameof(SolarMapVisibility) ); Notify( nameof(SolarMapButton) );
         } );
         SolarScaleCommand = new ActionCommand( () => {
-            _innerSolarMap = !_innerSolarMap; UpdatePlanetMarkers( );
-            Notify( nameof(SolarScaleButton) ); Notify( nameof(SolarScaleText) );
+            SolarZoom = SolarZoom > 0.1f ? 0 : 4;
+        } );
+        SolarResetCommand = new ActionCommand( () => {
+            SolarZoom=0; BodyScale=600;
         } );
         foreach ( var ship in Simulation.Vessels ) Ships.Add( new( ship, Select ) );
         _selected = Ships[0];
@@ -163,18 +269,20 @@ public sealed class CommandDeck : Observable {
         PatrolCommand = new ActionCommand( () => Simulation.Order( SelectedShip.Vessel, Mission.Patrol ) );
         RecallCommand = new ActionCommand( () => Simulation.Order( SelectedShip.Vessel, Mission.Return ) );
         FocusCommand = new ActionCommand( () => {
+            if(Solar3D)return;
             var position = SelectedShip.Vessel.Position;
             Camera.Target = position; Camera.Distance = 2.8f;
             Camera.Yaw = MathF.Atan2( position.X, position.Z ); Camera.Pitch = 0.24f;
             AutoCamera = false; FollowSelection = true;
         } );
-        ResetCameraCommand = new ActionCommand( () => { Camera.Reset( ); FollowSelection = false; AutoCamera = false; } );
+        ResetCameraCommand = new ActionCommand( () => { Camera.Reset( ); ClearSolarFocus(); FollowSelection = false; AutoCamera = false; } );
         IncreaseUiCommand = new ActionCommand( () => InterfaceScale += 0.1f );
         DecreaseUiCommand = new ActionCommand( () => InterfaceScale -= 0.1f );
         LaunchCommand = new ActionCommand( () => {
+            if (Simulation.Vessels.Count>=8 || Simulation.Credits<160) return;
             if ( !Simulation.Launch( ) ) return;
             var ship = new ShipViewModel( Simulation.Vessels[^1], Select ); Ships.Add( ship ); SelectedShip = ship;
-            Notify( nameof(FleetCount) ); LaunchCommand!.Refresh( );
+            Notify( nameof(FleetCount) ); LaunchCommand!.NotifyCanExecuteChanged( );
         }, () => Simulation.Vessels.Count < 8 && Simulation.Credits >= 160 );
         BriefingCommand = new ActionCommand( () => BriefingVisibility = N.Visibility.Visible );
         DismissCommand = new ActionCommand( () => BriefingVisibility = N.Visibility.Collapsed );
@@ -191,20 +299,31 @@ public sealed class CommandDeck : Observable {
     }
     public void Tick( double dt, float width, float height, float scale ) {
         var previousTarget = Camera.Target;
+        double before=Simulation.Time;
         Simulation.Tick( dt );
-        if ( FollowSelection ) {
+        if(Solar3D) {
+            if(SolarClockRunning && Simulation.Time>before) {
+                _solarJd=Math.Min(2469807.5,_solarJd+(Simulation.Time-before)*DaysPerSecond);
+                RefreshSolarStates();
+            }
+            if(_solarFocus>=0 && _solarFocus<SolarStates.Count)Camera.Target=SolarPosition(SolarStates[_solarFocus]);
+            _solarUiTime+=dt;
+            if(_solarUiTime>=.1||dt==0) { _solarUiTime=0; Notify(nameof(SolarDateText)); }
+            LayoutSolarLabels(width,height,scale);
+        }
+        if ( FollowSelection && !Solar3D ) {
             Camera.Target = SelectedShip.Vessel.Position;
             float turn = MathF.Atan2( Camera.Target.X, Camera.Target.Z ) - MathF.Atan2( previousTarget.X, previousTarget.Z );
             Camera.Yaw += MathF.IEEERemainder( turn, MathF.Tau );
         }
         if ( AutoCamera ) Camera.Yaw += (float)dt * 0.055f;
         _notifyTime += dt;
-        LayoutLabels( width, height, scale );
+        if(Solar3D) { foreach(var ship in Ships)ship.PlaceLabel(default,default,scale,false); } else LayoutLabels( width, height, scale );
         if ( _notifyTime < 0.1 ) return;
         _notifyTime = 0;
         foreach ( var ship in Ships ) ship.Refresh( );
         Notify( nameof(Credits) ); Notify( nameof(Research) ); Notify( nameof(Clock) );
-        LaunchCommand.Refresh( );
+        LaunchCommand.NotifyCanExecuteChanged( );
     }
     public void ReportFrame( double dt, uint batches ) {
         LastBatches = batches; _frames++; _statsTime += dt;
@@ -234,6 +353,18 @@ public sealed class CommandDeck : Observable {
         }
     }
     public bool SelectAt( float x, float y, float width, float height ) {
+        if(Solar3D) {
+            float bestSolar=32*32; int selected=-1;
+            for(int i=0;i<SolarStates.Count;i++) {
+                if(!Camera.Project(SolarPosition(SolarStates[i]),width,height,out var at))continue;
+                float d=System.Numerics.Vector2.DistanceSquared(at,new(x,y));
+                if(d<bestSolar){bestSolar=d;selected=i;}
+            }
+            if(selected<0)return false;
+            _solarFocus=selected; Camera.Target=SolarPosition(SolarStates[selected]);
+            Camera.Distance=Math.Max(.12f,SolarRadius(selected)*7);
+            return true;
+        }
         foreach ( var ship in Ships ) {
             if ( ship.MarkerVisibility == N.Visibility.Visible && ship.LabelBounds.Contains( x, y ) ) { SelectedShip = ship; return true; }
         }

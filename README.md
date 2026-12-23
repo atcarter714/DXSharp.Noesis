@@ -76,7 +76,7 @@ Open `DXSharp.Noesis.slnx` to build or debug individual projects. The build scri
 
 | Dependency | Baseline |
 | --- | --- |
-| DXSharp.Core | 0.4.0-preview.3 on the original main baseline; 0.4.0-preview.4 on the showcase branch |
+| DXSharp.Core | 0.4.0-preview.5 (exact package version) |
 | Noesis.GUI | 4.0.1.18263 |
 | Noesis.App | 4.0.1 |
 | CommunityToolkit.Mvvm | 8.4.2 on the showcase branch |

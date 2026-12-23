@@ -21,7 +21,7 @@ public sealed class SceneInput( CommandDeck deck, N.View view, OverlayInput hitT
         _button = button; _downX = _lastX = x; _downY = _lastY = y; _moved = false;
         // Noesis' handled return value is not a gesture-ownership contract.
         // Empty world surfaces and previously focused controls can consume events.
-        if ( hitTest.BlocksSceneAt( x, y ) ) {
+        if ( hitTest.BlocksSceneAt( x, y ) || !deck.Camera.GetViewport( Width, Height ).Contains( x, y ) ) {
             Owner = PointerOwner.Interface; UiClicks++;
             view.MouseMove( x, y ); view.MouseButtonDown( x, y, button );
             return;
@@ -39,6 +39,7 @@ public sealed class SceneInput( CommandDeck deck, N.View view, OverlayInput hitT
                 deck.AutoCamera = false;
                 if ( _button == N.MouseButton.Middle ) {
                     deck.FollowSelection = false;
+                    deck.ClearSolarFocus();
                     deck.Camera.Pan( x - _lastX, y - _lastY, Width, Height );
                 } else deck.Camera.Orbit( (x - _lastX) / scale, (y - _lastY) / scale );
             }
@@ -52,7 +53,7 @@ public sealed class SceneInput( CommandDeck deck, N.View view, OverlayInput hitT
         Owner = PointerOwner.None; _moved = false;
     }
     public void Wheel( int x, int y, int delta ) {
-        if ( Owner == PointerOwner.Scene || (Owner != PointerOwner.Interface && !hitTest.BlocksSceneAt( x, y )) )
+        if ( Owner == PointerOwner.Scene || (Owner != PointerOwner.Interface && !hitTest.BlocksSceneAt( x, y ) && deck.Camera.GetViewport( Width, Height ).Contains( x, y )) )
             deck.Camera.Zoom( delta );
         else view.MouseWheel( x, y, delta );
     }
@@ -64,6 +65,8 @@ public sealed class SceneInput( CommandDeck deck, N.View view, OverlayInput hitT
 }
 
 public static class DisplayMetrics {
+    public static float Scale( float width, float height, float dpi, float adjustment ) =>
+        Math.Min( Scale( height, dpi, adjustment ), Math.Min( width / 1080f, height / 740f ) );
     public static float Scale( float height, float dpi, float adjustment ) {
         float systemScale = Math.Max( dpi, 96 ) / 96;
         float largeDisplay = Math.Clamp( height / systemScale / 1100, 1, 1.25f );

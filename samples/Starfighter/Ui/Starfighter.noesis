@@ -2,4 +2,5 @@
   <Assembly>Arkaen.Starfighter</Assembly>
   <DefaultDataNamespace>Starfighter</DefaultDataNamespace>
   <StartupDocument>Cockpit.xaml</StartupDocument>
+  <GlobalResources>GlobalResources.xaml</GlobalResources>
 </Project>

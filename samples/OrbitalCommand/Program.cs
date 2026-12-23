@@ -38,12 +38,14 @@ internal static class Program {
             }
             N.GUI.Init( );
             try {
-                string uiDirectory = Path.Combine( AppContext.BaseDirectory, "Ui" );
-                NoesisApp.Application.SetThemeProviders( new NoesisApp.LocalXamlProvider( uiDirectory ) );
+                string uiDirectory = ResolveUiDirectory( args );
+                NoesisApp.Application.SetThemeProviders( new NoesisApp.LocalXamlProvider( uiDirectory ), textureProvider: new NoesisApp.LocalTextureProvider( uiDirectory ) );
                 N.GUI.SetFontProvider( new ThemeFontProvider( ) );
                 N.GUI.LoadApplicationResources( "Theme/NoesisTheme.DarkBlue.xaml" );
+                SolarArtwork.Initialize();
                 Run( device, smoke );
             } finally {
+                SolarArtwork.Clear();
                 N.GUI.Shutdown( );
             }
 
@@ -64,6 +66,16 @@ internal static class Program {
         }
     }
 
+    static string ResolveUiDirectory( string[] args ) {
+        int index = Array.IndexOf( args, "--root" );
+        if ( index < 0 ) return Path.Combine( AppContext.BaseDirectory, "Ui" );
+        if ( index + 1 >= args.Length ) throw new ArgumentException( "--root requires a directory." );
+        string root = Path.GetFullPath( args[index + 1] );
+        if ( !File.Exists( Path.Combine( root, "Dashboard.xaml" ) ) )
+            throw new DirectoryNotFoundException( $"Invalid UI root: {root}" );
+        return root;
+    }
+
     private static void Run( GraphicsDevice device, bool smoke ) {
         var content = (N.FrameworkElement)N.GUI.LoadXaml( "Dashboard.xaml" );
         T Find<T>( string name ) where T : class => content.FindName( name ) as T
@@ -76,6 +88,8 @@ internal static class Program {
             ClientSize = smoke ? new( 1280, 840 ) : new( 1600, 960 ),
             MinimumSize = new( 1100, 780 )
         };
+        using var appIcon = System.Drawing.Icon.ExtractAssociatedIcon( System.Windows.Forms.Application.ExecutablePath );
+        if ( appIcon is not null ) window.Icon = appIcon;
         _ = window.Handle;
         float initialScale = window.DeviceDpi / 96f;
         if ( smoke ) {
@@ -91,18 +105,22 @@ internal static class Program {
         using var queue = device.CreateCommandQueue( );
         using var swap = device.CreateSwapChain( queue, window.Handle,
             (uint)window.ClientSize.Width, (uint)window.ClientSize.Height );
-        using var scene = new SceneRenderer( device, queue, swap.Format );
         using var heap = device.CreateRenderTargetHeap( swap.BufferCount );
+        Console.WriteLine("STARTUP: Create Noesis overlay"); Console.Out.Flush();
         using var overlay = new D3D12Overlay( device, content, swap.Format );
-        using var slot0 = new FrameSlot( device, smoke );
-        using var slot1 = new FrameSlot( device, smoke );
+        Console.WriteLine("STARTUP: Create scene renderer"); Console.Out.Flush();
+        using var scene = new SceneRenderer( device, queue, swap.Format );
+        using var slot0 = new OverlayFrameSlot( device, queue );
+        using var slot1 = new OverlayFrameSlot( device, queue );
+        using var probe0 = smoke ? new HudReadback( device ) : null;
+        using var probe1 = smoke ? new HudReadback( device ) : null;
         using var timer = new Forms.Timer { Interval = 1 };
 
         var buffers = new GpuResource?[(int)swap.BufferCount];
         var targets = new RenderTargetView[buffers.Length];
         var clock = Stopwatch.StartNew( );
         var size = window.ClientSize;
-        float scale = DisplayMetrics.Scale( size.Height, window.DeviceDpi, deck.InterfaceScale );
+        float scale = DisplayMetrics.Scale( size.Width, size.Height, window.DeviceDpi, deck.InterfaceScale );
         long submitted = 0, completed = 0;
         int resizes = 0;
         bool sawUiDraw = false;
@@ -202,7 +220,7 @@ internal static class Program {
                     if ( !drain.IsCompleted ) return;
                     drain.GetAwaiter( ).GetResult( );
                     completed = submitted;
-                    slot0.Probe?.Validate( ); slot1.Probe?.Validate( );
+                    probe0?.Validate( ); probe1?.Validate( );
                     ReleaseBuffers( );
                     swap.Dispose( );
                     window.FinishClose( );
@@ -212,7 +230,7 @@ internal static class Program {
                 if ( window.WindowState == Forms.FormWindowState.Minimized || client.Width <= 0 || client.Height <= 0 )
                     return;
 
-                float currentScale = DisplayMetrics.Scale( client.Height, window.DeviceDpi, deck.InterfaceScale );
+                float currentScale = DisplayMetrics.Scale( client.Width, client.Height, window.DeviceDpi, deck.InterfaceScale );
                 if ( client != size || Math.Abs( currentScale - scale ) > 0.001f ) {
                     queue.WaitIdle( );
                     completed = submitted;
@@ -231,13 +249,11 @@ internal static class Program {
                     ReadViewport( );
                 }
 
-                var slot = (submitted & 1) == 0 ? slot0 : slot1;
-                if ( slot.Fence != 0 ) {
-                    queue.Wait( slot.Fence );
-                    completed = Math.Max( completed, slot.Frame );
-                    slot.Probe?.Validate( );
-                }
-                slot.Begin( );
+                bool even = (submitted & 1) == 0;
+                var slot = even ? slot0 : slot1;
+                var readback = even ? probe0 : probe1;
+                completed = Math.Max( completed, slot.Begin( ) );
+                readback?.Validate( );
 
                 double now = clock.Elapsed.TotalSeconds;
                 double dt = smoke ? 1.0 / 60 : Math.Min( now - previous, 0.1 );
@@ -258,7 +274,7 @@ internal static class Program {
                 // No scene PSO/root/descriptor state can interrupt the Noesis pass.
                 var ui = slot.UiCommands;
                 overlay.Record( ui, target, completed, frame );
-                if ( slot.Probe is { } probe ) {
+                if ( readback is { } probe ) {
                     var text = Find<N.FrameworkElement>( deck.BriefingVisibility == N.Visibility.Visible ? "DismissButton" : "BrandTitle" );
                     var center = text.PointToScreen( new( text.ActualWidth / 2, text.ActualHeight / 2 ) );
                     uint w = (uint)Math.Clamp( text.ActualWidth * scale, 1, 512 );
@@ -271,9 +287,8 @@ internal static class Program {
                 }
                 ui.Transition( buffer, ResourceState.RenderTarget, ResourceState.Present );
                 ui.Close( );
-                queue.Submit( commands );
-                slot.Fence = queue.Submit( ui );
-                slot.Frame = submitted = frame;
+                slot.Submit( frame );
+                submitted = frame;
                 swap.Present( );
                 uint batches = view.GetStats( ).Batches;
                 sawUiDraw |= batches > 0;
@@ -305,8 +320,8 @@ internal static class Program {
             timer.Start( );
             Forms.Application.Run( window );
             if ( failure is not null ) throw new InvalidOperationException( "Rendering stopped.", failure );
-            Console.WriteLine( $"Frames={submitted} Resizes={resizes} UI={input.UiClicks} Scene={input.SceneClicks} UiDraw={sawUiDraw} Meshes={scene.MeshDraws} Fleet={deck.Ships.Count} HudCaptures={(slot0.Probe?.Captures ?? 0) + (slot1.Probe?.Captures ?? 0)}" );
-            if ( smoke && (submitted != 60 || resizes < 2 || input.UiClicks < 4 || input.SceneClicks != 1 || !sawUiDraw || scene.MeshDraws != 8 || deck.Ships.Count != 7 || deck.Ships[0].Vessel.Mission != Mission.Survey || deck.BriefingVisibility != N.Visibility.Collapsed || (slot0.Probe!.Captures + slot1.Probe!.Captures) != 60) )
+            Console.WriteLine( $"Frames={submitted} Resizes={resizes} UI={input.UiClicks} Scene={input.SceneClicks} UiDraw={sawUiDraw} Meshes={scene.MeshDraws} Fleet={deck.Ships.Count} HudCaptures={(probe0?.Captures ?? 0) + (probe1?.Captures ?? 0)}" );
+            if ( smoke && (submitted != 60 || resizes < 2 || input.UiClicks < 4 || input.SceneClicks != 1 || !sawUiDraw || scene.MeshDraws != 8 || deck.Ships.Count != 7 || deck.Ships[0].Vessel.Mission != Mission.Survey || deck.BriefingVisibility != N.Visibility.Collapsed || (probe0!.Captures + probe1!.Captures) != 60) )
                 throw new InvalidOperationException( "The frame, resize, draw, or input assertions failed." );
         } finally {
             timer.Stop( );
@@ -353,23 +368,22 @@ internal static class Program {
 
     private static void VerifyFrameAllocators( GraphicsDevice device ) {
         using var queue = device.CreateCommandQueue( );
-        using var first = new FrameSlot( device, false );
-        using var second = new FrameSlot( device, false );
+        using var first = new OverlayFrameSlot( device, queue );
+        using var second = new OverlayFrameSlot( device, queue );
         using var source = device.CreateBuffer( 4, BufferMemory.Upload );
         using var destination = device.CreateBuffer( 4, BufferMemory.Readback );
         source.Write<uint>( [0xA11C0CA7u] );
         try {
             for ( int frame = 0; frame < 64; frame++ ) {
                 var slot = (frame & 1) == 0 ? first : second;
-                if ( slot.Fence != 0 ) queue.Wait( slot.Fence );
                 // Exercise the exact reset sequence used by the render host: both
                 // lists enter recording before either one closes.
-                slot.Begin( );
+                long retired = slot.Begin( );
+                if ( retired != (frame < 2 ? 0 : frame - 1) ) throw new InvalidOperationException( "Unexpected retired frame ID." );
                 slot.SceneCommands.Close( );
                 slot.UiCommands.CopyBuffer( source, destination, 4 );
                 slot.UiCommands.Close( );
-                queue.Submit( slot.SceneCommands );
-                slot.Fence = queue.Submit( slot.UiCommands );
+                slot.Submit( frame + 1 );
             }
             queue.WaitIdle( );
             uint[] actual = new uint[1]; destination.Read<uint>( actual );
@@ -382,37 +396,4 @@ internal static class Program {
         } finally { queue.WaitIdle( ); }
     }
 
-    private sealed class FrameSlot : IDisposable {
-        internal CommandAllocator SceneAllocator { get; }
-        internal CommandAllocator UiAllocator { get; }
-        internal GraphicsCommandList SceneCommands { get; }
-        internal GraphicsCommandList UiCommands { get; }
-        internal HudReadback? Probe { get; }
-        internal ulong Fence;
-        internal long Frame;
-        internal FrameSlot( GraphicsDevice device, bool smoke ) {
-            SceneAllocator = device.CreateCommandAllocator( );
-            try {
-                UiAllocator = device.CreateCommandAllocator( );
-                try {
-                    SceneCommands = device.CreateCommandList( SceneAllocator );
-                    try {
-                        SceneCommands.Close( );
-                        UiCommands = device.CreateCommandList( UiAllocator );
-                        try { UiCommands.Close( ); if ( smoke ) Probe = new( device ); }
-                        catch { UiCommands.Dispose( ); throw; }
-                    } catch { SceneCommands.Dispose( ); throw; }
-                } catch { UiAllocator.Dispose( ); throw; }
-            } catch { SceneAllocator.Dispose( ); throw; }
-        }
-        // The caller has waited Fence, which follows both ordered submissions.
-        internal void Begin( ) {
-            SceneAllocator.Reset( ); UiAllocator.Reset( );
-            SceneCommands.Reset( SceneAllocator ); UiCommands.Reset( UiAllocator );
-        }
-        public void Dispose( ) {
-            Probe?.Dispose( ); UiCommands.Dispose( ); SceneCommands.Dispose( );
-            UiAllocator.Dispose( ); SceneAllocator.Dispose( );
-        }
-    }
 }

@@ -2,4 +2,5 @@
   <Assembly>Arkaen.OrbitalCommand</Assembly>
   <DefaultDataNamespace>OrbitalCommand</DefaultDataNamespace>
   <StartupDocument>Dashboard.xaml</StartupDocument>
+  <GlobalResources>GlobalResources.xaml</GlobalResources>
 </Project>

@@ -1,0 +1,23 @@
+<vdctx:CommandDeck xmlns:vdctx="clr-namespace:OrbitalCommand" Adapter="NVIDIA GeForce RTX 3080 Ti" CallSign="ARKAEN / ORBITAL CONTROL" Clock="T+ 00:24:16" Credits="1,280" FleetCount="06 / 08" InterfaceScaleText="100%" PauseText="Ⅱ  PAUSE" Performance="144 FPS · 6.9 ms · 82 UI batches" Research="114" SolarMapButton="SOL" SolarScaleText="±8.00 AU vertically" Solar3DButton="3D SOL" Solar3DVisibility="Collapsed" BodyScale="600" BodyScaleText="Radius ×600 (visibility limits)" DaysPerSecond="2" SolarRateText="2.0 days/s" SolarClockRunning="True" SolarZoom="2" SolarDateText="2026-12-15 12:00 TDB (approx.)" SolarArtStatus="Design-time artwork" WorldTitle="KEPLER / 07" WorldSubtitle="Terrestrial world · equatorial ring system" SolarStatus="Design-time ephemeris" SpeedText="1.0×" Atmosphere="1" Exposure="1.15" Speed="1" AutoCamera="False" ShowLabels="True" ShowOrbits="True" BriefingVisibility="Collapsed" SolarMapVisibility="Collapsed">
+  <vdctx:CommandDeck.Ships>
+    <vdctx:ShipViewModel Name="UNS Explorer" Role="SCIENCE" Status="SURVEY  62%" Distance="18,400 km" Progress="62" AnchorX="570" AnchorY="245" LeaderX="18" LeaderY="-12" MarkerText="◇  Explorer" MarkerVisibility="Visible"/>
+    <vdctx:ShipViewModel Name="UNS Vanguard" Role="PATROL" Status="PATROL" Distance="12,800 km" Progress="0" AnchorX="850" AnchorY="370" LeaderX="18" LeaderY="-12" MarkerText="◇  Vanguard" MarkerVisibility="Visible"/>
+    <vdctx:ShipViewModel Name="UNS Horizon" Role="SCOUT" Status="IN ORBIT" Distance="9,200 km" Progress="0" AnchorX="735" AnchorY="510" LeaderX="18" LeaderY="-12" MarkerText="◇  Horizon" MarkerVisibility="Visible"/>
+    <vdctx:ShipViewModel Name="UNS Aurora" Role="SUPPORT" Status="RETURNING" Distance="24,000 km" Progress="0" AnchorX="930" AnchorY="200" LeaderX="18" LeaderY="-12" MarkerText="◇  Aurora" MarkerVisibility="Visible"/>
+    <vdctx:ShipViewModel Name="UNS Atlas" Role="CARGO" Status="IN ORBIT" Distance="8,800 km" Progress="0" AnchorX="480" AnchorY="410" LeaderX="18" LeaderY="-12" MarkerText="◇  Atlas" MarkerVisibility="Visible"/>
+    <vdctx:ShipViewModel Name="UNS Sentinel" Role="PATROL" Status="PATROL" Distance="14,800 km" Progress="0" AnchorX="660" AnchorY="320" LeaderX="18" LeaderY="-12" MarkerText="◇  Sentinel" MarkerVisibility="Visible"/>
+  </vdctx:CommandDeck.Ships>
+  <vdctx:CommandDeck.SelectedShip>
+    <vdctx:ShipViewModel Name="UNS Explorer" Role="SCIENCE" Status="SURVEY  62%" Distance="18,400 km" Progress="62" AnchorX="570" AnchorY="245" LeaderX="18" LeaderY="-12" MarkerText="◇  Explorer" MarkerVisibility="Visible"/>
+  </vdctx:CommandDeck.SelectedShip>
+  <vdctx:CommandDeck.Events>
+    <vdctx:LogEntry Time="24:16" Message="Explorer survey underway."/>
+    <vdctx:LogEntry Time="23:40" Message="Fleet telemetry synchronized."/>
+  </vdctx:CommandDeck.Events>
+  <vdctx:CommandDeck.PlanetMarkers>
+    <vdctx:PlanetMarker Name="Mercury" Distance="0.39 AU" Left="120" Top="100" Diameter="12" Color="#70E5D5" LabelLeft="180" LabelTop="140" RingVisibility="Collapsed" RingWidth="0" RingHeight="0" RingLeft="0" RingTop="0" RingStroke="0"/>
+    <vdctx:PlanetMarker Name="Venus" Distance="0.72 AU" Left="185" Top="145" Diameter="12" Color="#70E5D5" LabelLeft="180" LabelTop="140" RingVisibility="Collapsed" RingWidth="0" RingHeight="0" RingLeft="0" RingTop="0" RingStroke="0"/>
+    <vdctx:PlanetMarker Name="Earth" Distance="1 AU" Left="250" Top="190" Diameter="18" Color="#70E5D5" LabelLeft="180" LabelTop="140" RingVisibility="Collapsed" RingWidth="0" RingHeight="0" RingLeft="0" RingTop="0" RingStroke="0"/>
+    <vdctx:PlanetMarker Name="Mars" Distance="1.52 AU" Left="315" Top="235" Diameter="12" Color="#70E5D5" LabelLeft="180" LabelTop="140" RingVisibility="Collapsed" RingWidth="0" RingHeight="0" RingLeft="0" RingTop="0" RingStroke="0"/>
+  </vdctx:CommandDeck.PlanetMarkers>
+</vdctx:CommandDeck>

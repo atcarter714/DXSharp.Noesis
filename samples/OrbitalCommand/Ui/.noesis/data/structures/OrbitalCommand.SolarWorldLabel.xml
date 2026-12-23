@@ -1,0 +1,5 @@
+<Class Name="SolarWorldLabel">
+  <Property Name="Name" Type="String"/>
+  <Property Name="X" Type="Number"/>
+  <Property Name="Y" Type="Number"/>
+</Class>

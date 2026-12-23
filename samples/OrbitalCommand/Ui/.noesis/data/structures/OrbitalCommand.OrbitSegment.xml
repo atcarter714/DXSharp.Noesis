@@ -1,0 +1,6 @@
+<Class Name="OrbitSegment">
+  <Property Name="X1" Type="Number"/>
+  <Property Name="Y1" Type="Number"/>
+  <Property Name="X2" Type="Number"/>
+  <Property Name="Y2" Type="Number"/>
+</Class>

@@ -1,0 +1,4 @@
+<Class Name="LogEntry">
+  <Property Name="Time" Type="String"/>
+  <Property Name="Message" Type="String"/>
+</Class>
