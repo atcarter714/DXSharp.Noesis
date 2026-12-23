@@ -17,9 +17,19 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Resolve published dependencies
+        shell: pwsh
+        run: dotnet restore DXSharp.Noesis.slnx --force-evaluate
+      - name: Upload resolved NuGet lockfiles
+        if: matrix.configuration == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview5-lockfiles
+          path: '**/packages.lock.json'
+          if-no-files-found: error
       - name: Build, verify and pack
         shell: pwsh
-        run: ./eng/build.ps1 -Configuration ${{ matrix.configuration }}
+        run: ./eng/build.ps1 -Configuration ${{ matrix.configuration }} -Locked
       - uses: actions/upload-artifact@v4
         if: matrix.configuration == 'Release'
         with:

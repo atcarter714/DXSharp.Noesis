@@ -5,7 +5,7 @@ using N = global::Noesis;
 
 namespace DXSharp.Noesis;
 
-/// <summary>Records a Noesis overlay on the host's direct D3D12 command list.</summary>
+/// <summary>Records a Noesis overlay on a dedicated direct D3D12 command list.</summary>
 /// <remarks>
 /// Use one direct queue and call from the Noesis view's owning thread. Keep the
 /// current back buffer, its RTV heap, and this overlay alive through submission
@@ -68,7 +68,7 @@ public sealed class D3D12Overlay : IDisposable {
 
     /// <summary>Records the complete Noesis pass into a dedicated, freshly reset direct command list.</summary>
     /// <remarks>
-    /// Submit the scene list first, leaving the back buffer in RenderTarget state.
+    /// Submit the scene list before submitting this list, leaving the back buffer in RenderTarget state.
     /// Do not record foreign graphics draws in this list: the Noesis render device
     /// caches GPU state between its offscreen and onscreen passes. After this call,
     /// the host may transition the back buffer to Present and submit this UI list

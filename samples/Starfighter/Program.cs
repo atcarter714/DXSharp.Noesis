@@ -92,8 +92,8 @@ internal static class Program {
         using var overlay = new D3D12Overlay( device, content, swap.Format );
         Console.WriteLine("STARTUP: Create scene renderer"); Console.Out.Flush();
         using var scene = new SceneRenderer( device, queue, swap.Format );
-        using var slot0 = new FrameSlot( device );
-        using var slot1 = new FrameSlot( device );
+        using var slot0 = new OverlayFrameSlot( device, queue );
+        using var slot1 = new OverlayFrameSlot( device, queue );
         using var timer = new Forms.Timer { Interval = 1 };
 
         var buffers = new GpuResource?[(int)swap.BufferCount];
@@ -240,8 +240,7 @@ internal static class Program {
                 }
 
                 var slot = (submitted & 1) == 0 ? slot0 : slot1;
-                if ( slot.Fence != 0 ) { queue.Wait( slot.Fence ); completed = Math.Max( completed, slot.Frame ); }
-                slot.Begin( );
+                completed = Math.Max( completed, slot.Begin( ) );
                 double now = clock.Elapsed.TotalSeconds;
                 double dt = smoke ? 1.0 / 60 : Math.Min( now - previous, 0.05 ); previous = now;
                 if ( firePointer ) game.AimAt( lastMouseX, lastMouseY, size.Width, size.Height );
@@ -267,7 +266,7 @@ internal static class Program {
                 var ui = slot.UiCommands;
                 overlay.Record( ui, target, completed, frame );
                 ui.Transition( buffer, ResourceState.RenderTarget, ResourceState.Present ); ui.Close( );
-                queue.Submit( commands ); slot.Fence = queue.Submit( ui ); slot.Frame = submitted = frame;
+                slot.Submit( frame ); submitted = frame;
                 swap.Present( );
                 game.ReportFrame( dt, view.GetStats( ).Batches );
                 if ( smoke && frame >= 120 ) window.Close( );
@@ -321,32 +320,4 @@ internal static class Program {
         internal void FinishClose( ) { _finishClose = true; Close( ); }
     }
 
-    private sealed class FrameSlot : IDisposable {
-        internal CommandAllocator SceneAllocator { get; }
-        internal CommandAllocator UiAllocator { get; }
-        internal GraphicsCommandList SceneCommands { get; }
-        internal GraphicsCommandList UiCommands { get; }
-        internal ulong Fence;
-        internal long Frame;
-        internal FrameSlot( GraphicsDevice device ) {
-            SceneAllocator = device.CreateCommandAllocator( );
-            try {
-                UiAllocator = device.CreateCommandAllocator( );
-                try {
-                    SceneCommands = device.CreateCommandList( SceneAllocator );
-                    try {
-                        SceneCommands.Close( ); UiCommands = device.CreateCommandList( UiAllocator );
-                        try { UiCommands.Close( ); } catch { UiCommands.Dispose( ); throw; }
-                    } catch { SceneCommands.Dispose( ); throw; }
-                } catch { UiAllocator.Dispose( ); throw; }
-            } catch { SceneAllocator.Dispose( ); throw; }
-        }
-        internal void Begin( ) {
-            SceneAllocator.Reset( ); UiAllocator.Reset( );
-            SceneCommands.Reset( SceneAllocator ); UiCommands.Reset( UiAllocator );
-        }
-        public void Dispose( ) {
-            UiCommands.Dispose( ); SceneCommands.Dispose( ); UiAllocator.Dispose( ); SceneAllocator.Dispose( );
-        }
-    }
 }
