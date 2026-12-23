@@ -279,7 +279,25 @@ static class Program {
             Check( keyProbe.Forward.Y > 0 && keyProbe.Right.Y < 0, "Pitch-up / roll-right convention incorrect." );
             Check( Math.Abs( keyProbe.AngularVelocity.Y ) <= Fighter.StarfighterGame.MaxAngularRate.Y, "Yaw exceeded limited rate." );
             var calibration = Fighter.CockpitCalibration.Bundled;
-            var cockpitChunks = Fighter.CockpitMeshFile.Load( Path.Combine( AppContext.BaseDirectory, "Assets", "cockpit.mesh" ) );
+            // The optional private cockpit bake is deliberately not tracked. Always exercise
+            // the actual DXCM parser with a deterministic, original test fixture.
+            string fixture = Path.Combine( Path.GetTempPath( ), Guid.NewGuid( ).ToString( "N" ) + ".mesh" );
+            IReadOnlyList<Fighter.MeshData> cockpitChunks;
+            try {
+                using ( var writer = new BinaryWriter( File.Create( fixture ) ) ) {
+                    writer.Write( new byte[] { (byte)'D', (byte)'X', (byte)'C', (byte)'M' } );
+                    writer.Write( 1u ); writer.Write( 1u ); writer.Write( 6u ); writer.Write( 6u );
+                    for ( int vertex = 0; vertex < 6; vertex++ ) {
+                        writer.Write( (float)(vertex % 3) ); writer.Write( (float)(vertex / 3) ); writer.Write( 0f );
+                        writer.Write( 0f ); writer.Write( 1f ); writer.Write( 0f );
+                        writer.Write( vertex < 3 ? 209f / 255 : 1f );
+                        writer.Write( vertex < 3 ? 107f / 255 : 1f );
+                        writer.Write( vertex < 3 ? 1f / 255 : 1f );
+                    }
+                    for ( ushort vertex = 0; vertex < 6; vertex++ ) writer.Write( vertex );
+                }
+                cockpitChunks = Fighter.CockpitMeshFile.Load( fixture );
+            } finally { File.Delete( fixture ); }
             int removed = 0;
             foreach ( var chunk in cockpitChunks ) {
                 var calibrated = calibration.Apply( chunk );
@@ -287,7 +305,12 @@ static class Program {
                 Check( calibrated.Vertices.Length == chunk.Vertices.Length, "Cockpit calibration changed vertex count." );
                 Check( calibrated.Vertices.All( v => float.IsFinite(v.Position.LengthSquared()) && Math.Abs(v.Normal.Length()-1) < .002f ), "Cockpit calibration generated invalid vertex data." );
             }
-            Check( removed == 16, "Expected exactly 16 bundled windshield triangles to be excluded." );
+            Check( removed == 1 && cockpitChunks.Single( ).Indices.Length == 6, "Expected exactly the synthetic windshield triangle to be excluded." );
+            string localCockpit = Path.Combine( AppContext.BaseDirectory, "Assets", "cockpit.mesh" );
+            if ( File.Exists( localCockpit ) ) {
+                var localChunks = Fighter.CockpitMeshFile.Load( localCockpit );
+                Check( localChunks.Count > 0, "Optional cockpit asset has no geometry." );
+            }
             var eye = calibration.Eye;
             var probeMesh = new Fighter.MeshData( [new Fighter.Vertex(eye,Vector3.UnitY,Vector3.One),new Fighter.Vertex(eye-Vector3.UnitZ,-Vector3.UnitZ,Vector3.One),new Fighter.Vertex(eye+Vector3.UnitX,Vector3.UnitX,Vector3.One)], [0,1,2] );
             var transformed = calibration.Apply( probeMesh );
